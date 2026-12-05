@@ -28,7 +28,8 @@
           "gps": "GPS",
           "camview": "Cameras (camview)",
           "tires": "Tyre pressure",
-          "telltales": "Warning lamps"
+          "telltales": "Warning lamps",
+          "agent": "Notifications & vehicle view"
         }
       },
       "vehicle": {
@@ -107,6 +108,16 @@
           "telltale_windscreenDefrost": "Windscreen heating",
           "telltale_rearDefrost": "Rear window heating"
         }
+      },
+      "agent": {
+        "title": "Notifications & vehicle view",
+        "description": "Agent on the head unit (nx01-agent): shows notifications and a HA dashboard over LIVI. Token from /etc/nx01/agent.toml.",
+        "data": {
+          "agent_enabled": "Use agent",
+          "agent_port": "Port",
+          "agent_token": "API-Token",
+          "view_path": "Vehicle view dashboard"
+        }
       }
     }
   },
@@ -117,6 +128,9 @@
       },
       "camview_connected": {
         "name": "camview reachable"
+      },
+      "agent_connected": {
+        "name": "Agent reachable"
       }
     },
     "switch": {
@@ -125,6 +139,9 @@
       },
       "night_mode_override": {
         "name": "Night mode (override)"
+      },
+      "vehicle_view": {
+        "name": "Vehicle view"
       }
     }
   },
@@ -164,6 +181,60 @@
     "camera_hide": {
       "name": "Hide cameras",
       "description": "Hide camview.",
+      "fields": {
+        "config_entry_id": {
+          "name": "Headunit",
+          "description": "Optional; otherwise all."
+        }
+      }
+    },
+    "notify": {
+      "name": "Show notification",
+      "description": "Show a notification centred over LIVI (also over Android Auto).",
+      "fields": {
+        "config_entry_id": {
+          "name": "Headunit",
+          "description": "Optional; otherwise all."
+        },
+        "title": {
+          "name": "Title",
+          "description": "Heading"
+        },
+        "message": {
+          "name": "Text",
+          "description": "Body text"
+        },
+        "level": {
+          "name": "Level",
+          "description": "info, warning or critical (critical stays until tapped)"
+        },
+        "timeout": {
+          "name": "Timeout",
+          "description": "Seconds, 0 = until tapped"
+        }
+      }
+    },
+    "view_show": {
+      "name": "Show vehicle view",
+      "description": "Show a HA dashboard full screen over LIVI.",
+      "fields": {
+        "config_entry_id": {
+          "name": "Headunit",
+          "description": "Optional; otherwise all."
+        },
+        "path": {
+          "name": "Path",
+          "description": "Dashboard path, e.g. /lovelace/abfahrt"
+        },
+        "url": {
+          "name": "URL",
+          "description": "Full address instead of path"
+        }
+      }
+    },
+    "view_hide": {
+      "name": "Hide vehicle view",
+      "description": "Close the browser, LIVI is visible again.",
       "fields": {
         "config_entry_id": {
           "name": "Headunit",

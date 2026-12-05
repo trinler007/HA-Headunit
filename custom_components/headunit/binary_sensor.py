@@ -26,6 +26,8 @@ async def async_setup_entry(
     entities: list[BinarySensorEntity] = [LiviConnected(bridge, entry)]
     if bridge.camview_enabled:
         entities.append(CamviewConnected(bridge, entry))
+    if bridge.agent_enabled:
+        entities.append(AgentConnected(bridge, entry))
     async_add_entities(entities)
 
 
@@ -73,3 +75,15 @@ class CamviewConnected(_Base):
     @property
     def is_on(self) -> bool | None:
         return self.bridge.camview_available
+
+
+class AgentConnected(_Base):
+    _attr_translation_key = "agent_connected"
+
+    def __init__(self, bridge: HeadunitBridge, entry: HeadunitConfigEntry) -> None:
+        super().__init__(bridge, entry)
+        self._attr_unique_id = f"{entry.entry_id}_agent_connected"
+
+    @property
+    def is_on(self) -> bool | None:
+        return self.bridge.agent_available

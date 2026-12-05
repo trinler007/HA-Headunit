@@ -28,7 +28,8 @@
           "gps": "GPS",
           "camview": "Kameras (camview)",
           "tires": "Reifendruck",
-          "telltales": "Warnleuchten"
+          "telltales": "Warnleuchten",
+          "agent": "Meldungen & Fahrzeugansicht"
         }
       },
       "vehicle": {
@@ -107,6 +108,16 @@
           "telltale_windscreenDefrost": "Frontscheibenheizung",
           "telltale_rearDefrost": "Heckscheibenheizung"
         }
+      },
+      "agent": {
+        "title": "Meldungen & Fahrzeugansicht",
+        "description": "Agent auf der Headunit (nx01-agent): blendet Meldungen und ein HA-Dashboard über LIVI ein. Token aus /etc/nx01/agent.toml.",
+        "data": {
+          "agent_enabled": "Agent verwenden",
+          "agent_port": "Port",
+          "agent_token": "API-Token",
+          "view_path": "Dashboard der Fahrzeugansicht"
+        }
       }
     }
   },
@@ -117,6 +128,9 @@
       },
       "camview_connected": {
         "name": "camview erreichbar"
+      },
+      "agent_connected": {
+        "name": "Agent erreichbar"
       }
     },
     "switch": {
@@ -125,6 +139,9 @@
       },
       "night_mode_override": {
         "name": "Nachtmodus (Übersteuerung)"
+      },
+      "vehicle_view": {
+        "name": "Fahrzeugansicht"
       }
     }
   },
@@ -164,6 +181,60 @@
     "camera_hide": {
       "name": "Kameras ausblenden",
       "description": "camview ausblenden.",
+      "fields": {
+        "config_entry_id": {
+          "name": "Headunit",
+          "description": "Optional; sonst alle."
+        }
+      }
+    },
+    "notify": {
+      "name": "Meldung anzeigen",
+      "description": "Meldung mittig über LIVI einblenden (auch über Android Auto).",
+      "fields": {
+        "config_entry_id": {
+          "name": "Headunit",
+          "description": "Optional; sonst alle."
+        },
+        "title": {
+          "name": "Titel",
+          "description": "Überschrift"
+        },
+        "message": {
+          "name": "Text",
+          "description": "Weitere Zeilen"
+        },
+        "level": {
+          "name": "Stufe",
+          "description": "info, warning oder critical (critical bleibt bis Antippen)"
+        },
+        "timeout": {
+          "name": "Anzeigedauer",
+          "description": "Sekunden, 0 = bis Antippen"
+        }
+      }
+    },
+    "view_show": {
+      "name": "Fahrzeugansicht zeigen",
+      "description": "HA-Dashboard vollflächig über LIVI anzeigen.",
+      "fields": {
+        "config_entry_id": {
+          "name": "Headunit",
+          "description": "Optional; sonst alle."
+        },
+        "path": {
+          "name": "Pfad",
+          "description": "Dashboard-Pfad, z. B. /lovelace/abfahrt"
+        },
+        "url": {
+          "name": "URL",
+          "description": "Vollständige Adresse statt Pfad"
+        }
+      }
+    },
+    "view_hide": {
+      "name": "Fahrzeugansicht schließen",
+      "description": "Browser beenden, LIVI ist wieder sichtbar.",
       "fields": {
         "config_entry_id": {
           "name": "Headunit",

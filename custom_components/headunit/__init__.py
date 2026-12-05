@@ -12,7 +12,15 @@ import homeassistant.helpers.config_validation as cv
 from homeassistant.helpers.typing import ConfigType
 
 from .bridge import HeadunitBridge
-from .const import DOMAIN, SERVICE_CAMERA_HIDE, SERVICE_CAMERA_SHOW, SERVICE_PUSH
+from .const import (
+    DOMAIN,
+    SERVICE_CAMERA_HIDE,
+    SERVICE_CAMERA_SHOW,
+    SERVICE_NOTIFY,
+    SERVICE_PUSH,
+    SERVICE_VIEW_HIDE,
+    SERVICE_VIEW_SHOW,
+)
 
 PLATFORMS: list[Platform] = [Platform.BINARY_SENSOR, Platform.SWITCH]
 
@@ -32,6 +40,22 @@ SHOW_SCHEMA = vol.Schema(
     }
 )
 HIDE_SCHEMA = vol.Schema({_ENTRY: cv.string})
+NOTIFY_SCHEMA = vol.Schema(
+    {
+        _ENTRY: cv.string,
+        vol.Required("title"): cv.string,
+        vol.Optional("message", default=""): cv.string,
+        vol.Optional("level", default="info"): vol.In(["info", "warning", "critical"]),
+        vol.Optional("timeout"): vol.All(vol.Coerce(float), vol.Range(min=0, max=3600)),
+    }
+)
+VIEW_SCHEMA = vol.Schema(
+    {
+        _ENTRY: cv.string,
+        vol.Exclusive("url", "what"): cv.url,
+        vol.Exclusive("path", "what"): cv.string,
+    }
+)
 
 
 def _bridges(hass: HomeAssistant, call: ServiceCall) -> list[HeadunitBridge]:
@@ -64,6 +88,39 @@ async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
         for bridge in _bridges(hass, call):
             await bridge.async_camera_hide()
 
+    def _agents(call: ServiceCall) -> list[HeadunitBridge]:
+        bridges = [b for b in _bridges(hass, call) if b.agent_enabled]
+        if not bridges:
+            raise ServiceValidationError("Agent ist für diese Headunit nicht aktiviert")
+        return bridges
+
+    async def notify(call: ServiceCall) -> None:
+        for bridge in _agents(call):
+            try:
+                ok = await bridge.async_notify(
+                    call.data["title"], call.data["message"], call.data["level"], call.data.get("timeout")
+                )
+            except ValueError as err:
+                raise ServiceValidationError(str(err)) from err
+            if not ok:
+                raise HomeAssistantError("Agent nicht erreichbar oder kein Display")
+
+    async def view_show(call: ServiceCall) -> None:
+        for bridge in _agents(call):
+            try:
+                ok = await bridge.async_view_show(call.data.get("url"), call.data.get("path"))
+            except ValueError as err:
+                raise ServiceValidationError(str(err)) from err
+            if not ok:
+                raise HomeAssistantError("Agent nicht erreichbar")
+
+    async def view_hide(call: ServiceCall) -> None:
+        for bridge in _agents(call):
+            await bridge.async_view_hide()
+
+    hass.services.async_register(DOMAIN, SERVICE_NOTIFY, notify, NOTIFY_SCHEMA)
+    hass.services.async_register(DOMAIN, SERVICE_VIEW_SHOW, view_show, VIEW_SCHEMA)
+    hass.services.async_register(DOMAIN, SERVICE_VIEW_HIDE, view_hide, HIDE_SCHEMA)
     hass.services.async_register(DOMAIN, SERVICE_PUSH, push, PUSH_SCHEMA)
     hass.services.async_register(DOMAIN, SERVICE_CAMERA_SHOW, show, SHOW_SCHEMA)
     hass.services.async_register(DOMAIN, SERVICE_CAMERA_HIDE, hide, HIDE_SCHEMA)

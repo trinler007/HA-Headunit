@@ -31,3 +31,56 @@ camera_hide:
       selector:
         config_entry:
           integration: headunit
+
+notify:
+  fields:
+    config_entry_id:
+      selector:
+        config_entry:
+          integration: headunit
+    title:
+      required: true
+      example: Kühlschrank offen
+      selector:
+        text:
+    message:
+      example: Tür seit 2 Minuten offen
+      selector:
+        text:
+          multiline: true
+    level:
+      default: info
+      selector:
+        select:
+          options:
+            - info
+            - warning
+            - critical
+    timeout:
+      selector:
+        number:
+          min: 0
+          max: 3600
+          unit_of_measurement: s
+
+view_show:
+  fields:
+    config_entry_id:
+      selector:
+        config_entry:
+          integration: headunit
+    path:
+      example: /lovelace/abfahrt
+      selector:
+        text:
+    url:
+      selector:
+        text:
+          type: url
+
+view_hide:
+  fields:
+    config_entry_id:
+      selector:
+        config_entry:
+          integration: headunit

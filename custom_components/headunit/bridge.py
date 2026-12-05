@@ -21,6 +21,12 @@ from homeassistant.helpers.event import (
 )
 
 from .const import (
+    CONF_AGENT_ENABLED,
+    CONF_AGENT_PORT,
+    CONF_AGENT_TOKEN,
+    CONF_VIEW_PATH,
+    DEFAULT_AGENT_PORT,
+    DEFAULT_VIEW_PATH,
     CONF_CAMVIEW_ENABLED,
     CONF_CAMVIEW_PORT,
     CONF_CAMVIEW_TOKEN,
@@ -68,6 +74,9 @@ class HeadunitBridge:
         self.last_push: datetime | None = None
         self.last_error: str | None = None
         self.camview_available: bool | None = None
+        self.agent_available: bool | None = None
+        self.view_visible: bool | None = None
+        self.view_url: str | None = None
         self._listeners: list[Callable[[], None]] = []
         # Manuelle Übersteuerung (Schalter): Feld -> Wert, hat Vorrang vor der Zuordnung
         self.overrides: dict[str, Any] = {}
@@ -81,6 +90,10 @@ class HeadunitBridge:
     def telemetry_url(self) -> str:
         port = self._opts.get(CONF_TELEMETRY_PORT, DEFAULT_TELEMETRY_PORT)
         return f"http://{self._opts[CONF_HOST]}:{port}/telemetry"
+
+    @property
+    def agent_enabled(self) -> bool:
+        return bool(self._opts.get(CONF_AGENT_ENABLED))
 
     @property
     def camview_enabled(self) -> bool:
@@ -132,6 +145,8 @@ class HeadunitBridge:
 
     # --- Lebenszyklus -------------------------------------------------------
     async def async_start(self) -> None:
+        if self.agent_enabled:
+            self.hass.async_create_task(self.async_agent_status())
         watched = (
             set(self._field_map().values())
             | set(self._gps_entities().values())
@@ -281,6 +296,8 @@ class HeadunitBridge:
     @callback
     def _snapshot_tick(self, _now: datetime) -> None:
         self.hass.async_create_task(self.async_push_snapshot())
+        if self.agent_enabled:
+            self.hass.async_create_task(self.async_agent_status())
 
     # --- Rückwärtsgang -> camview --------------------------------------------
     @callback
@@ -370,3 +387,62 @@ class HeadunitBridge:
 
     async def async_camera_hide(self) -> bool:
         return await self._camview("/hide")
+
+    # --- Agent: Meldungen und Fahrzeugansicht ---------------------------------
+    async def _agent(self, method: str, path: str, data: dict[str, Any] | None = None) -> dict[str, Any] | None:
+        if not self.agent_enabled:
+            return None
+        port = self._opts.get(CONF_AGENT_PORT, DEFAULT_AGENT_PORT)
+        url = f"http://{self._opts[CONF_HOST]}:{port}{path}"
+        headers = {}
+        if token := self._opts.get(CONF_AGENT_TOKEN):
+            headers["Authorization"] = f"Bearer {token}"
+        result: dict[str, Any] | None = None
+        try:
+            async with self._session.request(
+                method, url, json=data, headers=headers,
+                timeout=aiohttp.ClientTimeout(total=HTTP_TIMEOUT_S + 7),
+            ) as resp:
+                body = await resp.json(content_type=None)
+                ok = resp.status < 300
+                if ok:
+                    result = body
+                else:
+                    _LOGGER.warning("Agent %s: HTTP %s %s", path, resp.status, body)
+                    if resp.status in (400, 401, 404):
+                        raise ValueError(str(body.get("error", resp.status)) if isinstance(body, dict) else str(resp.status))
+                reachable = ok or resp.status != 503
+        except (aiohttp.ClientError, TimeoutError) as err:
+            _LOGGER.warning("Agent %s nicht erreichbar: %s", path, err)
+            reachable = False
+        changed = self.agent_available != reachable
+        self.agent_available = reachable
+        if result and isinstance(result.get("view"), dict):
+            vis = bool(result["view"].get("visible"))
+            changed |= vis != self.view_visible
+            self.view_visible, self.view_url = vis, result["view"].get("url")
+        if changed:
+            self._notify()
+        return result
+
+    async def async_agent_status(self) -> dict[str, Any] | None:
+        return await self._agent("GET", "/status")
+
+    async def async_notify(
+        self, title: str, message: str = "", level: str = "info", timeout: float | None = None
+    ) -> bool:
+        data: dict[str, Any] = {"title": title, "message": message, "level": level}
+        if timeout is not None:
+            data["timeout"] = timeout
+        return await self._agent("POST", "/notify", data) is not None
+
+    async def async_view_show(self, url: str | None = None, path: str | None = None) -> bool:
+        data: dict[str, Any] = {}
+        if url:
+            data["url"] = url
+        else:
+            data["path"] = path or self._opts.get(CONF_VIEW_PATH, DEFAULT_VIEW_PATH)
+        return await self._agent("POST", "/view/show", data) is not None
+
+    async def async_view_hide(self) -> bool:
+        return await self._agent("POST", "/view/hide") is not None

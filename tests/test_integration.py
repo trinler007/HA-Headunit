@@ -222,3 +222,48 @@ async def test_tires_and_telltales(hass, aioclient_mock):
     body = _bodies(aioclient_mock)[-1]
     assert body["tirePressure"]["frontLeftKpa"] == 520.0
     assert body["telltales"] == {"preheat": True, "tyrePressure": True}
+
+
+AGENT = "http://hu.local:8090"
+STATUS_HIDDEN = {"toasts": {"ready": True}, "view": {"visible": False, "url": None}}
+STATUS_SHOWN = {"toasts": {"ready": True}, "view": {"visible": True, "url": "http://ha/lovelace/abfahrt"}}
+
+
+async def test_agent_notify_and_view(hass, aioclient_mock):
+    aioclient_mock.get(f"{AGENT}/status", json=STATUS_HIDDEN)
+    await _setup(hass, aioclient_mock, {
+        "agent_enabled": True, "agent_port": 8090, "agent_token": "geheim",
+        "view_path": "/lovelace/abfahrt",
+    })
+    await hass.async_block_till_done()
+    assert hass.states.get("binary_sensor.headunit_agent_reachable").state == "on"
+    view = "switch.headunit_vehicle_view"
+    assert hass.states.get(view).state == "off"
+
+    aioclient_mock.post(f"{AGENT}/notify", json=STATUS_HIDDEN)
+    await hass.services.async_call(DOMAIN, "notify", {
+        "title": "Kühlschrank offen", "message": "seit 2 min", "level": "warning",
+    }, blocking=True)
+    call = next(c for c in aioclient_mock.mock_calls if str(c[1]) == f"{AGENT}/notify")
+    assert call[2] == {"title": "Kühlschrank offen", "message": "seit 2 min", "level": "warning"}
+    assert call[3]["Authorization"] == "Bearer geheim"
+
+    aioclient_mock.post(f"{AGENT}/view/show", json=STATUS_SHOWN)
+    await hass.services.async_call("switch", "turn_on", {"entity_id": view}, blocking=True)
+    call = next(c for c in aioclient_mock.mock_calls if str(c[1]) == f"{AGENT}/view/show")
+    assert call[2] == {"path": "/lovelace/abfahrt"}
+    assert hass.states.get(view).state == "on"
+
+    aioclient_mock.post(f"{AGENT}/view/hide", json=STATUS_HIDDEN)
+    await hass.services.async_call("switch", "turn_off", {"entity_id": view}, blocking=True)
+    assert hass.states.get(view).state == "off"
+
+
+async def test_agent_notify_unreachable(hass, aioclient_mock):
+    aioclient_mock.get(f"{AGENT}/status", exc=asyncio.TimeoutError())
+    aioclient_mock.post(f"{AGENT}/notify", exc=asyncio.TimeoutError())
+    await _setup(hass, aioclient_mock, {"agent_enabled": True, "agent_port": 8090})
+    await hass.async_block_till_done()
+    assert hass.states.get("binary_sensor.headunit_agent_reachable").state == "off"
+    with pytest.raises(Exception):
+        await hass.services.async_call(DOMAIN, "notify", {"title": "x"}, blocking=True)

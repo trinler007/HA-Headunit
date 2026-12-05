@@ -19,6 +19,12 @@ from homeassistant.helpers import selector
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
 
 from .const import (
+    CONF_AGENT_ENABLED,
+    CONF_AGENT_PORT,
+    CONF_AGENT_TOKEN,
+    CONF_VIEW_PATH,
+    DEFAULT_AGENT_PORT,
+    DEFAULT_VIEW_PATH,
     CONF_CAMVIEW_ENABLED,
     CONF_CAMVIEW_PORT,
     CONF_CAMVIEW_TOKEN,
@@ -112,7 +118,7 @@ class HeadunitOptionsFlow(OptionsFlow):
         self._opts: dict[str, Any] = {}
 
     async def async_step_init(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
-        return self.async_show_menu(step_id="init", menu_options=["vehicle", "tires", "telltales", "gps", "camview"])
+        return self.async_show_menu(step_id="init", menu_options=["vehicle", "tires", "telltales", "gps", "camview", "agent"])
 
     def _current(self) -> dict[str, Any]:
         return {**self.config_entry.options, **self._opts}
@@ -214,5 +220,27 @@ class HeadunitOptionsFlow(OptionsFlow):
             step_id="camview",
             data_schema=self.add_suggested_values_to_schema(
                 schema, {CONF_CAMVIEW_TOKEN: cur.get(CONF_CAMVIEW_TOKEN)}
+            ),
+        )
+
+    async def async_step_agent(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
+        keys = [CONF_AGENT_ENABLED, CONF_AGENT_PORT, CONF_AGENT_TOKEN, CONF_VIEW_PATH]
+        if user_input is not None:
+            return self._save(user_input, keys)
+        cur = self._current()
+        schema = vol.Schema(
+            {
+                vol.Required(CONF_AGENT_ENABLED, default=cur.get(CONF_AGENT_ENABLED, False)): bool,
+                vol.Required(CONF_AGENT_PORT, default=cur.get(CONF_AGENT_PORT, DEFAULT_AGENT_PORT)): PORT,
+                vol.Optional(CONF_AGENT_TOKEN): selector.TextSelector(
+                    selector.TextSelectorConfig(type=selector.TextSelectorType.PASSWORD)
+                ),
+                vol.Required(CONF_VIEW_PATH, default=cur.get(CONF_VIEW_PATH, DEFAULT_VIEW_PATH)): str,
+            }
+        )
+        return self.async_show_form(
+            step_id="agent",
+            data_schema=self.add_suggested_values_to_schema(
+                schema, {CONF_AGENT_TOKEN: cur.get(CONF_AGENT_TOKEN)}
             ),
         )

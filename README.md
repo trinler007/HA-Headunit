@@ -13,8 +13,10 @@ Home-Assistant-Integration für eine Linux-Headunit mit [LIVI](https://github.co
 - GPS aus einem `device_tracker` (z. B. HA-Teltonika), optional Höhe, Geschwindigkeit, Kurs, Genauigkeit aus eigenen Sensoren
 - Rückwärtsgang (Entität oder Schalter) wählt das camview-Layout; mit camview als virtueller Kamera holt LIVI das Bild selbst nach vorn (`autoSwitchOnReverse`)
 - Schalter zum Übersteuern: **Rückwärtsgang** und **Nachtmodus** – Ein erzwingt den Wert (z. B. zum Simulieren oder per Taster als Übergangslösung), Aus gibt wieder die zugeordnete Entität frei
-- Diagnose: `LIVI erreichbar`, `camview erreichbar`
-- Aktionen: `headunit.push_telemetry`, `headunit.camera_show`, `headunit.camera_hide`
+- **Meldungen** (`headunit.notify`, Stufe info/warning/critical) mittig über LIVI – auch über Android Auto; benötigt den Agent auf der Headunit (nx01-agent)
+- **Fahrzeugansicht**: HA-Dashboard vollflächig über LIVI (`headunit.view_show`/`view_hide`, Schalter „Fahrzeugansicht“)
+- Diagnose: `LIVI erreichbar`, `camview erreichbar`, `Agent erreichbar`
+- Aktionen: `headunit.push_telemetry`, `headunit.camera_show`, `headunit.camera_hide`, `headunit.notify`, `headunit.view_show`, `headunit.view_hide`
 
 ## Installation
 
@@ -38,6 +40,18 @@ data:
       text: Glatteisgefahr
       symbol: snowflake
       open: true
+
+# Meldung (critical bleibt bis Antippen)
+action: headunit.notify
+data:
+  title: Kühlschrank offen
+  message: Tür seit 2 Minuten offen
+  level: warning
+
+# Abfahrbereitschaft bei Zündung an
+action: headunit.view_show
+data:
+  path: /lovelace/abfahrt
 
 # Entsorgungskamera
 action: headunit.camera_show
