@@ -82,6 +82,14 @@
       "camview_connected": {
         "name": "camview reachable"
       }
+    },
+    "switch": {
+      "reverse_override": {
+        "name": "Reverse gear (override)"
+      },
+      "night_mode_override": {
+        "name": "Night mode (override)"
+      }
     }
   },
   "services": {

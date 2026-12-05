@@ -147,3 +147,52 @@ async def test_service_push(hass, aioclient_mock):
         DOMAIN, "push_telemetry", {"data": {"gear": "D"}}, blocking=True
     )
     assert _bodies(aioclient_mock) == [{"gear": "D"}]
+
+
+def _reset(aioclient_mock):
+    aioclient_mock.clear_requests()
+    aioclient_mock.post(URL, status=204)
+    aioclient_mock.get(f"{CAM}/show", status=200)
+    aioclient_mock.get(f"{CAM}/hide", status=200)
+
+
+async def test_override_switches(hass, aioclient_mock):
+    aioclient_mock.get(f"{CAM}/show", status=200)
+    aioclient_mock.get(f"{CAM}/hide", status=200)
+    hass.states.async_set("sensor.nacht", "off")
+    entry = await _setup(hass, aioclient_mock, {
+        "nightMode": "sensor.nacht",
+        "camview_enabled": True, "camview_port": 8088,
+        "reverse_camera": True, "reverse_layout": "reverse", "reverse_hide_delay": 0,
+    })
+    rev = "switch.headunit_reverse_gear_override"
+    night = "switch.headunit_night_mode_override"
+    assert hass.states.get(rev).state == "off"
+
+    # Rückwärtsgang erzwingen -> sofort gesendet, camview zeigt Layout
+    _reset(aioclient_mock)
+    await hass.services.async_call("switch", "turn_on", {"entity_id": rev}, blocking=True)
+    await hass.async_block_till_done()
+    assert _bodies(aioclient_mock) == [{"reverse": True}]
+    assert any(str(c[1]).startswith(f"{CAM}/show") for c in aioclient_mock.mock_calls)
+    assert hass.states.get(rev).state == "on"
+    assert entry.runtime_data.snapshot()["reverse"] is True
+
+    # Aufheben ohne zugeordnete Entität -> Grundzustand False, camview zurück
+    _reset(aioclient_mock)
+    await hass.services.async_call("switch", "turn_off", {"entity_id": rev}, blocking=True)
+    await hass.async_block_till_done()
+    async_fire_time_changed(hass)
+    await _settle(hass)
+    assert _bodies(aioclient_mock) == [{"reverse": False}]
+    assert any(str(c[1]).startswith(f"{CAM}/hide") for c in aioclient_mock.mock_calls)
+
+    # Nachtmodus: Übersteuerung schlägt die zugeordnete Entität
+    _reset(aioclient_mock)
+    await hass.services.async_call("switch", "turn_on", {"entity_id": night}, blocking=True)
+    hass.states.async_set("sensor.nacht", "off", {"x": 1})  # Änderung der Quelle
+    await _settle(hass)
+    assert _bodies(aioclient_mock) == [{"nightMode": True}]  # Quelle ignoriert
+    _reset(aioclient_mock)
+    await hass.services.async_call("switch", "turn_off", {"entity_id": night}, blocking=True)
+    assert _bodies(aioclient_mock) == [{"nightMode": False}]  # Wert der Quelle

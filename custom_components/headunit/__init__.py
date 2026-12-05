@@ -14,7 +14,7 @@ from homeassistant.helpers.typing import ConfigType
 from .bridge import HeadunitBridge
 from .const import DOMAIN, SERVICE_CAMERA_HIDE, SERVICE_CAMERA_SHOW, SERVICE_PUSH
 
-PLATFORMS: list[Platform] = [Platform.BINARY_SENSOR]
+PLATFORMS: list[Platform] = [Platform.BINARY_SENSOR, Platform.SWITCH]
 
 type HeadunitConfigEntry = ConfigEntry[HeadunitBridge]
 

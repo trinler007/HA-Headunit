@@ -65,6 +65,8 @@ class HeadunitBridge:
         self.last_error: str | None = None
         self.camview_available: bool | None = None
         self._listeners: list[Callable[[], None]] = []
+        # Manuelle Übersteuerung (Schalter): Feld -> Wert, hat Vorrang vor der Zuordnung
+        self.overrides: dict[str, Any] = {}
 
     # --- Konfiguration ------------------------------------------------------
     @property
@@ -158,22 +160,50 @@ class HeadunitBridge:
                 patch[key] = value
         if (gps := self._gps_value()) is not None:
             patch["gps"] = gps
+        patch.update(self.overrides)
         return patch
+
+    def effective(self, key: str) -> Any:
+        """Aktueller Wert eines Felds: Übersteuerung, sonst zugeordnete Entität."""
+        if key in self.overrides:
+            return self.overrides[key]
+        if eid := self._field_map().get(key):
+            return self._field_value(key, eid)
+        return None
+
+    async def async_set_override(self, key: str, value: Any) -> None:
+        """Übersteuerung setzen (value) oder aufheben (None) und sofort senden."""
+        before = self.effective(key)
+        if value is None:
+            self.overrides.pop(key, None)
+        else:
+            self.overrides[key] = value
+        after = self.effective(key)
+        if key == "reverse" and to_bool(str(after)) != to_bool(str(before)):
+            self._reverse_changed(bool(after))
+        # Aufgehoben ohne zugeordnete Entität: Grundzustand senden (bool -> False)
+        send = after if after is not None else (False if isinstance(before, bool) else None)
+        if send is not None:
+            await self.async_push({key: send})
+        self._notify()
 
     # --- Ereignisse ---------------------------------------------------------
     @callback
     def _on_change(self, event: Event[EventStateChangedData]) -> None:
         entity_id = event.data["entity_id"]
         for key, eid in self._field_map().items():
-            if eid == entity_id:
+            if eid == entity_id and key not in self.overrides:
                 value = self._field_value(key, eid)
                 if value is not None:
                     self._pending[key] = value
         if entity_id in self._gps_entities().values():
             if (gps := self._gps_value()) is not None:
                 self._pending["gps"] = gps
-        if entity_id == self._reverse_entity():
-            self._on_reverse(event)
+        if entity_id == self._reverse_entity() and "reverse" not in self.overrides:
+            new = event.data["new_state"]
+            on = to_bool(new.state) if new else None
+            if on is not None:
+                self._reverse_changed(on)
         if self._pending and self._flush_cancel is None:
             self._flush_cancel = async_call_later(self.hass, PUSH_COALESCE_S, self._flush)
 
@@ -190,12 +220,8 @@ class HeadunitBridge:
 
     # --- Rückwärtsgang -> camview --------------------------------------------
     @callback
-    def _on_reverse(self, event: Event[EventStateChangedData]) -> None:
+    def _reverse_changed(self, on: bool) -> None:
         if not (self.camview_enabled and self._opts.get(CONF_REVERSE_CAMERA)):
-            return
-        new = event.data["new_state"]
-        on = to_bool(new.state) if new else None
-        if on is None:
             return
         if self._hide_cancel:
             self._hide_cancel()

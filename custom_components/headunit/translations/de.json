@@ -82,6 +82,14 @@
       "camview_connected": {
         "name": "camview erreichbar"
       }
+    },
+    "switch": {
+      "reverse_override": {
+        "name": "Rückwärtsgang (Übersteuerung)"
+      },
+      "night_mode_override": {
+        "name": "Nachtmodus (Übersteuerung)"
+      }
     }
   },
   "services": {

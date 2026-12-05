@@ -9,7 +9,8 @@ Home-Assistant-Integration für eine Linux-Headunit mit [LIVI](https://github.co
 - Einheiten werden umgerechnet (km/h, m/s, mph, kn; °F, K; m, mi; mV)
 - Zuordnung in der Oberfläche: Geschwindigkeit, Rückwärtsgang, Gang, Feststellbremse, Licht, Fernlicht, Warnblinker, Nachtmodus, Tank, Reichweite, Kilometerstand, Außen-/Kühlwassertemperatur, Batteriespannung, Drehzahl
 - GPS aus einem `device_tracker` (z. B. HA-Teltonika), optional Höhe, Geschwindigkeit, Kurs, Genauigkeit aus eigenen Sensoren
-- Rückwärtsgang zeigt automatisch ein camview-Layout, nach Ende mit Verzögerung ausgeblendet
+- Rückwärtsgang (Entität oder Schalter) wählt das camview-Layout; mit camview als virtueller Kamera holt LIVI das Bild selbst nach vorn (`autoSwitchOnReverse`)
+- Schalter zum Übersteuern: **Rückwärtsgang** und **Nachtmodus** – Ein erzwingt den Wert (z. B. zum Simulieren oder per Taster als Übergangslösung), Aus gibt wieder die zugeordnete Entität frei
 - Diagnose: `LIVI erreichbar`, `camview erreichbar`
 - Aktionen: `headunit.push_telemetry`, `headunit.camera_show`, `headunit.camera_hide`
 

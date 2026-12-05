@@ -10,12 +10,11 @@ from homeassistant.components.binary_sensor import (
 )
 from homeassistant.const import EntityCategory
 from homeassistant.core import HomeAssistant
-from homeassistant.helpers.device_registry import DeviceInfo
 from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 
 from . import HeadunitConfigEntry
 from .bridge import HeadunitBridge
-from .const import DOMAIN
+from .entity import device_info
 
 
 async def async_setup_entry(
@@ -38,13 +37,7 @@ class _Base(BinarySensorEntity):
 
     def __init__(self, bridge: HeadunitBridge, entry: HeadunitConfigEntry) -> None:
         self.bridge = bridge
-        self._attr_device_info = DeviceInfo(
-            identifiers={(DOMAIN, entry.entry_id)},
-            name=entry.title,
-            manufacturer="LIVI",
-            model="Headunit",
-            configuration_url=bridge.telemetry_url.removesuffix("/telemetry"),
-        )
+        self._attr_device_info = device_info(bridge, entry)
 
     async def async_added_to_hass(self) -> None:
         self.async_on_remove(self.bridge.add_listener(self.async_write_ha_state))
