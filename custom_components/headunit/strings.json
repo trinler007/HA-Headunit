@@ -26,7 +26,9 @@
         "menu_options": {
           "vehicle": "Vehicle data",
           "gps": "GPS",
-          "camview": "Cameras (camview)"
+          "camview": "Cameras (camview)",
+          "tires": "Tyre pressure",
+          "telltales": "Warning lamps"
         }
       },
       "vehicle": {
@@ -70,6 +72,40 @@
           "reverse_camera": "Show cameras in reverse",
           "reverse_layout": "Reverse layout",
           "reverse_hide_delay": "Hide after (s)"
+        }
+      },
+      "tires": {
+        "title": "Tyre pressure",
+        "description": "Pressure sensor per wheel (bar, psi or kPa are converted). Android Auto only receives pressures once all four wheels are mapped. The dashboard warning lamp comes from the warning entity or, without it, from the limits.",
+        "data": {
+          "tire_fl": "Front left",
+          "tire_fr": "Front right",
+          "tire_rl": "Rear left",
+          "tire_rr": "Rear right",
+          "tire_warning": "Warning (entity)",
+          "tire_min_bar": "Minimum pressure",
+          "tire_max_bar": "Maximum pressure"
+        }
+      },
+      "telltales": {
+        "title": "Warning lamps",
+        "description": "Entity per warning lamp in the LIVI dashboard (on = lamp lit).",
+        "data": {
+          "telltale_engine": "Check engine",
+          "telltale_oilPressure": "Oil pressure",
+          "telltale_coolant": "Coolant",
+          "telltale_charging": "Charging (alternator)",
+          "telltale_brake": "Brake",
+          "telltale_abs": "ABS",
+          "telltale_esc": "ESC",
+          "telltale_preheat": "Glow plugs",
+          "telltale_seatBelt": "Seat belt",
+          "telltale_airbag": "Airbag",
+          "telltale_position": "Position lights",
+          "telltale_frontFog": "Front fog lights",
+          "telltale_rearFog": "Rear fog light",
+          "telltale_windscreenDefrost": "Windscreen heating",
+          "telltale_rearDefrost": "Rear window heating"
         }
       }
     }

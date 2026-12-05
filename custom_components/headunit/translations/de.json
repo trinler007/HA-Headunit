@@ -26,7 +26,9 @@
         "menu_options": {
           "vehicle": "Fahrzeugdaten",
           "gps": "GPS",
-          "camview": "Kameras (camview)"
+          "camview": "Kameras (camview)",
+          "tires": "Reifendruck",
+          "telltales": "Warnleuchten"
         }
       },
       "vehicle": {
@@ -70,6 +72,40 @@
           "reverse_camera": "Bei Rückwärtsgang Kameras zeigen",
           "reverse_layout": "Layout beim Rückwärtsfahren",
           "reverse_hide_delay": "Ausblenden nach (s)"
+        }
+      },
+      "tires": {
+        "title": "Reifendruck",
+        "description": "Drucksensoren je Rad (bar, psi oder kPa werden umgerechnet). Android Auto bekommt den Druck erst, wenn alle vier Räder belegt sind. Die Warnleuchte im LIVI-Dashboard kommt aus der Warn-Entität oder, ohne diese, aus den Grenzwerten.",
+        "data": {
+          "tire_fl": "Vorne links",
+          "tire_fr": "Vorne rechts",
+          "tire_rl": "Hinten links",
+          "tire_rr": "Hinten rechts",
+          "tire_warning": "Warnung (Entität)",
+          "tire_min_bar": "Mindestdruck",
+          "tire_max_bar": "Höchstdruck"
+        }
+      },
+      "telltales": {
+        "title": "Warnleuchten",
+        "description": "Entität je Warnleuchte im LIVI-Dashboard (an = Leuchte an).",
+        "data": {
+          "telltale_engine": "Motorkontrolle",
+          "telltale_oilPressure": "Öldruck",
+          "telltale_coolant": "Kühlwasser",
+          "telltale_charging": "Ladekontrolle (Lichtmaschine)",
+          "telltale_brake": "Bremse",
+          "telltale_abs": "ABS",
+          "telltale_esc": "ESP",
+          "telltale_preheat": "Vorglühen",
+          "telltale_seatBelt": "Gurt",
+          "telltale_airbag": "Airbag",
+          "telltale_position": "Standlicht",
+          "telltale_frontFog": "Nebelscheinwerfer",
+          "telltale_rearFog": "Nebelschlussleuchte",
+          "telltale_windscreenDefrost": "Frontscheibenheizung",
+          "telltale_rearDefrost": "Heckscheibenheizung"
         }
       }
     }

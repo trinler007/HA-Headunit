@@ -69,6 +69,28 @@ GPS_KEYS: Final = (
     CONF_GPS_ACCURACY,
 )
 
+# Verschachtelte LIVI-Felder: LIVI führt diese Blöcke Feld für Feld zusammen.
+# (Option, LIVI-Block, LIVI-Feld, Art)
+TIRES: Final = (
+    ("tire_fl", "tirePressure", "frontLeftKpa", "pressure"),
+    ("tire_fr", "tirePressure", "frontRightKpa", "pressure"),
+    ("tire_rl", "tirePressure", "rearLeftKpa", "pressure"),
+    ("tire_rr", "tirePressure", "rearRightKpa", "pressure"),
+)
+CONF_TIRE_WARNING: Final = "tire_warning"
+CONF_TIRE_MIN: Final = "tire_min_bar"
+CONF_TIRE_MAX: Final = "tire_max_bar"
+
+# Warnleuchten im LIVI-Dashboard (telltales) – Auswahl, die in einem Lkw/Wohnmobil sinnvoll ist
+TELLTALES: Final = (
+    "engine", "oilPressure", "coolant", "charging", "brake", "abs", "esc",
+    "preheat", "seatBelt", "airbag", "position", "frontFog", "rearFog",
+    "windscreenDefrost", "rearDefrost",
+)
+NESTED: Final = TIRES + tuple(
+    (f"telltale_{t}", "telltales", t, "bool") for t in TELLTALES
+)
+
 SERVICE_PUSH: Final = "push_telemetry"
 SERVICE_CAMERA_SHOW: Final = "camera_show"
 SERVICE_CAMERA_HIDE: Final = "camera_hide"

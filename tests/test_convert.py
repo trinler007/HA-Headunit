@@ -67,3 +67,10 @@ def test_gps_invalid():
     assert gps_patch(None) is None
     assert gps_patch({"latitude": None, "longitude": 10}) is None
     assert gps_patch({"latitude": 95, "longitude": 10}) is None
+
+
+def test_pressure():
+    assert convert("pressure", "2.4", "bar") == 240.0
+    assert convert("pressure", "35", "psi") == 241.3
+    assert convert("pressure", "240", "kPa") == 240.0
+    assert convert("pressure", "6.5", None) == 650.0  # ohne Einheit: Werte < 20 als bar

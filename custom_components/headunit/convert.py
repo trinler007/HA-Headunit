@@ -21,6 +21,7 @@ _SPEED_TO_KPH = {
 }
 _DIST_TO_KM = {"km": 1.0, "m": 0.001, "mi": 1.609344, "ft": 0.0003048}
 _SPEED_TO_MS = {k: v / 3.6 for k, v in _SPEED_TO_KPH.items()}
+_PRESSURE_TO_KPA = {"kpa": 1.0, "bar": 100.0, "mbar": 0.1, "psi": 6.894757, "pa": 0.001, "hpa": 0.1}
 
 GEARS_AUTOMATIC = {"P", "R", "N", "D", "S"}
 
@@ -81,6 +82,9 @@ def convert(kind: str, state: str | None, unit: str | None = None) -> Any:
         elif unit in ("K",):
             value -= 273.15
         return round(value, 1)
+    if kind == "pressure":
+        factor = _PRESSURE_TO_KPA.get(unit.lower(), 100.0 if value < 20 else 1.0)
+        return round(value * factor, 1)
     if kind == "pct":
         return round(min(max(value, 0.0), 100.0), 1)
     if kind == "voltage":

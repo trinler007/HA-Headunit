@@ -8,6 +8,8 @@ Home-Assistant-Integration für eine Linux-Headunit mit [LIVI](https://github.co
 - Alle 30 s der vollständige Stand – hält LIVI nach einem Neustart aktuell und prüft die Erreichbarkeit
 - Einheiten werden umgerechnet (km/h, m/s, mph, kn; °F, K; m, mi; mV)
 - Zuordnung in der Oberfläche: Geschwindigkeit, Rückwärtsgang, Gang, Feststellbremse, Licht, Fernlicht, Warnblinker, Nachtmodus, Tank, Reichweite, Kilometerstand, Außen-/Kühlwassertemperatur, Batteriespannung, Drehzahl
+- **Reifendruck** je Rad (bar/psi/kPa) an LIVI-Dashboard und Android Auto, Warnleuchte aus eigener Entität oder aus Mindest-/Höchstdruck
+- **Warnleuchten** im LIVI-Dashboard (Motor, Öldruck, Kühlwasser, Ladekontrolle, Bremse, ABS, ESP, Vorglühen, Gurt, Airbag, Licht, Nebel, Scheibenheizung) aus beliebigen Entitäten
 - GPS aus einem `device_tracker` (z. B. HA-Teltonika), optional Höhe, Geschwindigkeit, Kurs, Genauigkeit aus eigenen Sensoren
 - Rückwärtsgang (Entität oder Schalter) wählt das camview-Layout; mit camview als virtueller Kamera holt LIVI das Bild selbst nach vorn (`autoSwitchOnReverse`)
 - Schalter zum Übersteuern: **Rückwärtsgang** und **Nachtmodus** – Ein erzwingt den Wert (z. B. zum Simulieren oder per Taster als Übergangslösung), Aus gibt wieder die zugeordnete Entität frei

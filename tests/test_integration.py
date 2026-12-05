@@ -197,3 +197,28 @@ async def test_override_switches(hass, aioclient_mock):
     _reset(aioclient_mock)
     await hass.services.async_call("switch", "turn_off", {"entity_id": night}, blocking=True)
     assert _bodies(aioclient_mock) == [{"nightMode": False}]  # Wert der Quelle
+
+
+async def test_tires_and_telltales(hass, aioclient_mock):
+    for pos, v in (("fl", "6.5"), ("fr", "6.4"), ("rl", "7.0"), ("rr", "7.1")):
+        hass.states.async_set(f"sensor.reifen_{pos}", v, {"unit_of_measurement": "bar"})
+    hass.states.async_set("binary_sensor.vorgluehen", "off")
+    entry = await _setup(hass, aioclient_mock, {
+        "tire_fl": "sensor.reifen_fl", "tire_fr": "sensor.reifen_fr",
+        "tire_rl": "sensor.reifen_rl", "tire_rr": "sensor.reifen_rr",
+        "tire_min_bar": 6.0,
+        "telltale_preheat": "binary_sensor.vorgluehen",
+    })
+    snap = entry.runtime_data.snapshot()
+    assert snap["tirePressure"] == {
+        "frontLeftKpa": 650.0, "frontRightKpa": 640.0, "rearLeftKpa": 700.0, "rearRightKpa": 710.0,
+    }
+    assert snap["telltales"] == {"preheat": False, "tyrePressure": False}
+
+    _reset(aioclient_mock)
+    hass.states.async_set("sensor.reifen_fl", "5.2", {"unit_of_measurement": "bar"})
+    hass.states.async_set("binary_sensor.vorgluehen", "on")
+    await _settle(hass)
+    body = _bodies(aioclient_mock)[-1]
+    assert body["tirePressure"]["frontLeftKpa"] == 520.0
+    assert body["telltales"] == {"preheat": True, "tyrePressure": True}

@@ -37,8 +37,12 @@ from .const import (
     DEFAULT_REVERSE_HIDE_DELAY,
     DEFAULT_REVERSE_LAYOUT,
     DEFAULT_TELEMETRY_PORT,
+    CONF_TIRE_MAX,
+    CONF_TIRE_MIN,
+    CONF_TIRE_WARNING,
     FIELDS,
     GPS_KEYS,
+    NESTED,
     HTTP_TIMEOUT_S,
     PUSH_COALESCE_S,
     SNAPSHOT_INTERVAL_S,
@@ -86,6 +90,40 @@ class HeadunitBridge:
         """LIVI-Feld -> entity_id (nur belegte)."""
         return {f.key: self._opts[f.key] for f in FIELDS if self._opts.get(f.key)}
 
+    def _nested_map(self) -> dict[str, tuple[str, str, str, str]]:
+        """Option -> (entity_id, Block, Feld, Art) für belegte verschachtelte Felder."""
+        return {
+            opt: (self._opts[opt], block, field, kind)
+            for opt, block, field, kind in NESTED
+            if self._opts.get(opt)
+        }
+
+    def _nested_value(self) -> dict[str, dict[str, Any]]:
+        """tirePressure/telltales aus den zugeordneten Entitäten (+ Reifenwarnung)."""
+        out: dict[str, dict[str, Any]] = {}
+        for eid, block, field, kind in self._nested_map().values():
+            st = self.hass.states.get(eid)
+            if st is None:
+                continue
+            v = convert(kind, st.state, st.attributes.get(ATTR_UNIT_OF_MEASUREMENT))
+            if v is not None:
+                out.setdefault(block, {})[field] = v
+        warn = self._tire_warning(out.get("tirePressure", {}))
+        if warn is not None:
+            out.setdefault("telltales", {})["tyrePressure"] = warn
+        return out
+
+    def _tire_warning(self, kpa: dict[str, Any]) -> bool | None:
+        """Reifendruck-Warnleuchte: zugeordnete Entität, sonst aus Grenzwerten (bar)."""
+        if eid := self._opts.get(CONF_TIRE_WARNING):
+            st = self.hass.states.get(eid)
+            return to_bool(st.state) if st else None
+        lo, hi = self._opts.get(CONF_TIRE_MIN), self._opts.get(CONF_TIRE_MAX)
+        if not kpa or (lo is None and hi is None):
+            return None
+        vals = [v / 100.0 for v in kpa.values()]
+        return any((lo is not None and v < lo) or (hi is not None and v > hi) for v in vals)
+
     def _gps_entities(self) -> dict[str, str]:
         return {k: self._opts[k] for k in GPS_KEYS if self._opts.get(k)}
 
@@ -94,7 +132,13 @@ class HeadunitBridge:
 
     # --- Lebenszyklus -------------------------------------------------------
     async def async_start(self) -> None:
-        watched = set(self._field_map().values()) | set(self._gps_entities().values())
+        watched = (
+            set(self._field_map().values())
+            | set(self._gps_entities().values())
+            | {e for e, *_ in self._nested_map().values()}
+        )
+        if self._opts.get(CONF_TIRE_WARNING):
+            watched.add(self._opts[CONF_TIRE_WARNING])
         if watched:
             self._unsubs.append(
                 async_track_state_change_event(self.hass, sorted(watched), self._on_change)
@@ -160,6 +204,7 @@ class HeadunitBridge:
                 patch[key] = value
         if (gps := self._gps_value()) is not None:
             patch["gps"] = gps
+        patch.update(self._nested_value())
         patch.update(self.overrides)
         return patch
 
@@ -213,6 +258,11 @@ class HeadunitBridge:
         if entity_id in self._gps_entities().values():
             if (gps := self._gps_value()) is not None:
                 self._pending["gps"] = gps
+        nested_ids = {e for e, *_ in self._nested_map().values()}
+        if entity_id in nested_ids or entity_id == self._opts.get(CONF_TIRE_WARNING):
+            # Ganze Blöcke senden; LIVI führt sie Feld für Feld zusammen
+            for block, values in self._nested_value().items():
+                self._pending[block] = values
         if entity_id == self._reverse_entity() and "reverse" not in self.overrides:
             new = event.data["new_state"]
             on = to_bool(new.state) if new else None

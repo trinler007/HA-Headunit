@@ -31,6 +31,11 @@ from .const import (
     CONF_REVERSE_HIDE_DELAY,
     CONF_REVERSE_LAYOUT,
     CONF_TELEMETRY_PORT,
+    CONF_TIRE_MAX,
+    CONF_TIRE_MIN,
+    CONF_TIRE_WARNING,
+    TELLTALES,
+    TIRES,
     DEFAULT_CAMVIEW_PORT,
     DEFAULT_REVERSE_HIDE_DELAY,
     DEFAULT_REVERSE_LAYOUT,
@@ -107,7 +112,7 @@ class HeadunitOptionsFlow(OptionsFlow):
         self._opts: dict[str, Any] = {}
 
     async def async_step_init(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
-        return self.async_show_menu(step_id="init", menu_options=["vehicle", "gps", "camview"])
+        return self.async_show_menu(step_id="init", menu_options=["vehicle", "tires", "telltales", "gps", "camview"])
 
     def _current(self) -> dict[str, Any]:
         return {**self.config_entry.options, **self._opts}
@@ -125,6 +130,39 @@ class HeadunitOptionsFlow(OptionsFlow):
         schema = vol.Schema({vol.Optional(f.key): _entity(f.domains) for f in FIELDS})
         return self.async_show_form(
             step_id="vehicle",
+            data_schema=self.add_suggested_values_to_schema(schema, self._current()),
+        )
+
+    async def async_step_tires(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
+        keys = [t[0] for t in TIRES] + [CONF_TIRE_WARNING, CONF_TIRE_MIN, CONF_TIRE_MAX]
+        if user_input is not None:
+            return self._save(user_input, keys)
+        sensor = _entity(("sensor", "input_number"))
+        bar = selector.NumberSelector(
+            selector.NumberSelectorConfig(min=0, max=12, step=0.1, unit_of_measurement="bar",
+                                          mode=selector.NumberSelectorMode.BOX)
+        )
+        schema = vol.Schema(
+            {
+                **{vol.Optional(t[0]): sensor for t in TIRES},
+                vol.Optional(CONF_TIRE_WARNING): _entity(("binary_sensor", "input_boolean")),
+                vol.Optional(CONF_TIRE_MIN): bar,
+                vol.Optional(CONF_TIRE_MAX): bar,
+            }
+        )
+        return self.async_show_form(
+            step_id="tires",
+            data_schema=self.add_suggested_values_to_schema(schema, self._current()),
+        )
+
+    async def async_step_telltales(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
+        keys = [f"telltale_{t}" for t in TELLTALES]
+        if user_input is not None:
+            return self._save(user_input, keys)
+        ent = _entity(("binary_sensor", "input_boolean", "switch", "light"))
+        schema = vol.Schema({vol.Optional(k): ent for k in keys})
+        return self.async_show_form(
+            step_id="telltales",
             data_schema=self.add_suggested_values_to_schema(schema, self._current()),
         )
 
