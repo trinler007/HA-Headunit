@@ -76,7 +76,7 @@
       },
       "tires": {
         "title": "Reifendruck",
-        "description": "Drucksensoren je Rad (bar, psi oder kPa werden umgerechnet). Android Auto bekommt den Druck erst, wenn alle vier Räder belegt sind. Die Warnleuchte im LIVI-Dashboard kommt aus der Warn-Entität oder, ohne diese, aus den Grenzwerten.",
+        "description": "Drucksensoren je Rad (bar, psi oder kPa werden umgerechnet). Die Werte gehen als Fahrzeugsensor an Android Auto (erst wenn alle vier Räder belegt sind); LIVI selbst zeigt keine Druckwerte an. Sichtbar ist die Reifendruck-Warnleuchte im LIVI-Dashboard – aus der Warn-Entität oder, ohne diese, aus den Grenzwerten.",
         "data": {
           "tire_fl": "Vorne links",
           "tire_fr": "Vorne rechts",

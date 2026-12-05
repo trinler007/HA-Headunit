@@ -76,7 +76,7 @@
       },
       "tires": {
         "title": "Tyre pressure",
-        "description": "Pressure sensor per wheel (bar, psi or kPa are converted). Android Auto only receives pressures once all four wheels are mapped. The dashboard warning lamp comes from the warning entity or, without it, from the limits.",
+        "description": "Pressure sensor per wheel (bar, psi or kPa are converted). Values go to Android Auto as a vehicle sensor (once all four wheels are mapped); LIVI itself does not display pressures. Visible is the tyre pressure warning lamp in the LIVI dashboard, from the warning entity or, without it, from the limits.",
         "data": {
           "tire_fl": "Front left",
           "tire_fr": "Front right",
