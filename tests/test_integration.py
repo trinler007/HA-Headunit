@@ -173,10 +173,11 @@ async def test_override_switches(hass, aioclient_mock):
     _reset(aioclient_mock)
     await hass.services.async_call("switch", "turn_on", {"entity_id": rev}, blocking=True)
     await hass.async_block_till_done()
-    assert _bodies(aioclient_mock) == [{"reverse": True}]
+    assert _bodies(aioclient_mock) == [{"reverse": True, "gear": "R"}]
     assert any(str(c[1]).startswith(f"{CAM}/show") for c in aioclient_mock.mock_calls)
     assert hass.states.get(rev).state == "on"
     assert entry.runtime_data.snapshot()["reverse"] is True
+    assert entry.runtime_data.snapshot()["gear"] == "R"
 
     # Aufheben ohne zugeordnete Entität -> Grundzustand False, camview zurück
     _reset(aioclient_mock)
@@ -184,7 +185,7 @@ async def test_override_switches(hass, aioclient_mock):
     await hass.async_block_till_done()
     async_fire_time_changed(hass)
     await _settle(hass)
-    assert _bodies(aioclient_mock) == [{"reverse": False}]
+    assert _bodies(aioclient_mock) == [{"reverse": False, "gear": "P"}]
     assert any(str(c[1]).startswith(f"{CAM}/hide") for c in aioclient_mock.mock_calls)
 
     # Nachtmodus: Übersteuerung schlägt die zugeordnete Entität

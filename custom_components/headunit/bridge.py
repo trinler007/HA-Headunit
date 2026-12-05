@@ -174,17 +174,31 @@ class HeadunitBridge:
     async def async_set_override(self, key: str, value: Any) -> None:
         """Übersteuerung setzen (value) oder aufheben (None) und sofort senden."""
         before = self.effective(key)
+        if key == "reverse":
+            # LIVI zeigt den Gang aus "gear" an (P/R/N/D); Android Auto/CarPlay werten beides.
+            # Rückwärtsgang erzwingt daher auch gear=R, beim Aufheben gilt wieder die
+            # Gang-Zuordnung bzw. LIVIs Ausgangszustand P.
+            if value is None:
+                self.overrides.pop("gear", None)
+            elif value:
+                self.overrides["gear"] = "R"
         if value is None:
             self.overrides.pop(key, None)
         else:
             self.overrides[key] = value
         after = self.effective(key)
-        if key == "reverse" and to_bool(str(after)) != to_bool(str(before)):
-            self._reverse_changed(bool(after))
+        patch: dict[str, Any] = {}
         # Aufgehoben ohne zugeordnete Entität: Grundzustand senden (bool -> False)
         send = after if after is not None else (False if isinstance(before, bool) else None)
         if send is not None:
-            await self.async_push({key: send})
+            patch[key] = send
+        if key == "reverse":
+            gear = self.effective("gear")
+            patch["gear"] = gear if gear is not None else ("R" if after else "P")
+            if to_bool(str(after)) != to_bool(str(before)):
+                self._reverse_changed(bool(after))
+        if patch:
+            await self.async_push(patch)
         self._notify()
 
     # --- Ereignisse ---------------------------------------------------------
