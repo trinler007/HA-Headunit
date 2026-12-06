@@ -17,6 +17,16 @@ CONF_AGENT_TOKEN: Final = "agent_token"
 CONF_VIEW_PATH: Final = "view_path"
 DEFAULT_AGENT_PORT: Final = 8090
 DEFAULT_VIEW_PATH: Final = "/lovelace/0"
+# Wake-on-LAN (Einschalten nach Herunterfahren); MAC lernt die Integration vom Agent
+CONF_WOL_MAC: Final = "wol_mac"
+CONF_WOL_BROADCAST: Final = "wol_broadcast"
+DEFAULT_WOL_BROADCAST: Final = "255.255.255.255"
+WOL_PORT: Final = 9
+# LIVI-Seiten (Telemetriefeld "path"): Kameraseite und zurück zu Android Auto
+LIVI_CAMERA_PAGE: Final = "/camera"
+LIVI_RETURN_PAGE: Final = "/projection"
+# Platzhalter, damit LIVI "/camera" erneut als Wechsel erkennt (öffnet nur bei Änderung)
+LIVI_PATH_RESET: Final = "/-"
 CONF_REVERSE_CAMERA: Final = "reverse_camera"
 CONF_REVERSE_LAYOUT: Final = "reverse_layout"
 CONF_REVERSE_HIDE_DELAY: Final = "reverse_hide_delay"

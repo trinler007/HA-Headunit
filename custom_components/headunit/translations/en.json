@@ -111,12 +111,14 @@
       },
       "agent": {
         "title": "Notifications & vehicle view",
-        "description": "Agent on the head unit (nx01-agent): shows notifications and a HA dashboard over LIVI. Token from /etc/nx01/agent.toml.",
+        "description": "Agent on the head unit (nx01-agent): notifications, HA dashboard over LIVI, shutdown/restart. Token from /etc/nx01/agent.toml. Wake-on-LAN needs the MAC (learned automatically once the agent was reachable) and a broadcast address in the head unit's network segment.",
         "data": {
           "agent_enabled": "Use agent",
           "agent_port": "Port",
           "agent_token": "API-Token",
-          "view_path": "Vehicle view dashboard"
+          "view_path": "Vehicle view dashboard",
+          "wol_mac": "MAC address for Wake-on-LAN (empty = learned from agent)",
+          "wol_broadcast": "Wake-on-LAN broadcast address"
         }
       }
     }
@@ -142,6 +144,20 @@
       },
       "vehicle_view": {
         "name": "Vehicle view"
+      },
+      "camera_layout": {
+        "name": "Camera {layout}"
+      }
+    },
+    "button": {
+      "shutdown": {
+        "name": "Shut down"
+      },
+      "reboot": {
+        "name": "Restart"
+      },
+      "wake": {
+        "name": "Power on (Wake-on-LAN)"
       }
     }
   },

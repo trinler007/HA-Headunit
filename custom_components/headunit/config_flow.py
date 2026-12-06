@@ -23,6 +23,9 @@ from .const import (
     CONF_AGENT_PORT,
     CONF_AGENT_TOKEN,
     CONF_VIEW_PATH,
+    CONF_WOL_BROADCAST,
+    CONF_WOL_MAC,
+    DEFAULT_WOL_BROADCAST,
     DEFAULT_AGENT_PORT,
     DEFAULT_VIEW_PATH,
     CONF_CAMVIEW_ENABLED,
@@ -224,7 +227,8 @@ class HeadunitOptionsFlow(OptionsFlow):
         )
 
     async def async_step_agent(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
-        keys = [CONF_AGENT_ENABLED, CONF_AGENT_PORT, CONF_AGENT_TOKEN, CONF_VIEW_PATH]
+        keys = [CONF_AGENT_ENABLED, CONF_AGENT_PORT, CONF_AGENT_TOKEN, CONF_VIEW_PATH,
+                CONF_WOL_MAC, CONF_WOL_BROADCAST]
         if user_input is not None:
             return self._save(user_input, keys)
         cur = self._current()
@@ -236,11 +240,15 @@ class HeadunitOptionsFlow(OptionsFlow):
                     selector.TextSelectorConfig(type=selector.TextSelectorType.PASSWORD)
                 ),
                 vol.Required(CONF_VIEW_PATH, default=cur.get(CONF_VIEW_PATH, DEFAULT_VIEW_PATH)): str,
+                vol.Optional(CONF_WOL_MAC): str,
+                vol.Required(
+                    CONF_WOL_BROADCAST, default=cur.get(CONF_WOL_BROADCAST, DEFAULT_WOL_BROADCAST)
+                ): str,
             }
         )
         return self.async_show_form(
             step_id="agent",
             data_schema=self.add_suggested_values_to_schema(
-                schema, {CONF_AGENT_TOKEN: cur.get(CONF_AGENT_TOKEN)}
+                schema, {CONF_AGENT_TOKEN: cur.get(CONF_AGENT_TOKEN), CONF_WOL_MAC: cur.get(CONF_WOL_MAC)}
             ),
         )

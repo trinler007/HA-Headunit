@@ -22,7 +22,7 @@ from .const import (
     SERVICE_VIEW_SHOW,
 )
 
-PLATFORMS: list[Platform] = [Platform.BINARY_SENSOR, Platform.SWITCH]
+PLATFORMS: list[Platform] = [Platform.BINARY_SENSOR, Platform.BUTTON, Platform.SWITCH]
 
 type HeadunitConfigEntry = ConfigEntry[HeadunitBridge]
 
@@ -131,6 +131,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: HeadunitConfigEntry) -> 
     """Brücke starten."""
     bridge = HeadunitBridge(hass, entry)
     entry.runtime_data = bridge
+    await bridge.async_load()
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
     await bridge.async_start()
     entry.async_on_unload(entry.add_update_listener(_async_reload))

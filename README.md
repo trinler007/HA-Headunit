@@ -15,6 +15,8 @@ Home-Assistant-Integration für eine Linux-Headunit mit [LIVI](https://github.co
 - Schalter zum Übersteuern: **Rückwärtsgang** und **Nachtmodus** – Ein erzwingt den Wert (z. B. zum Simulieren oder per Taster als Übergangslösung), Aus gibt wieder die zugeordnete Entität frei
 - **Meldungen** (`headunit.notify`, Stufe info/warning/critical) mittig über LIVI – auch über Android Auto; benötigt den Agent auf der Headunit (nx01-agent)
 - **Fahrzeugansicht**: HA-Dashboard vollflächig über LIVI (`headunit.view_show`/`view_hide`, Schalter „Fahrzeugansicht“)
+- **Kameralayouts als Schalter**: je Layout aus camview ein Schalter „Kamera <Layout>“. Ein zeigt das Layout und öffnet LIVIs Kameraseite, Aus kehrt zu Android Auto zurück; höchstens einer ist aktiv. Nach dem Rückwärtsgang kehrt das gewählte Layout zurück. Gut geeignet für Taster (z. B. ESPHome)
+- **Ein/Aus**: Tasten „Herunterfahren“ und „Neustart“ (über den Agent) sowie „Einschalten (Wake-on-LAN)“. Die MAC-Adresse lernt die Integration vom Agent; die Broadcast-Adresse muss im Netzsegment der Headunit liegen (Optionen → Meldungen & Fahrzeugansicht). Auf der Headunit setzt `nx01-wol.service` Wake-on-LAN bei jedem Start; zusätzlich im BIOS aktivieren
 - Diagnose: `LIVI erreichbar`, `camview erreichbar`, `Agent erreichbar`
 - Aktionen: `headunit.push_telemetry`, `headunit.camera_show`, `headunit.camera_hide`, `headunit.notify`, `headunit.view_show`, `headunit.view_hide`
 
@@ -53,11 +55,23 @@ action: headunit.view_show
 data:
   path: /lovelace/abfahrt
 
-# Entsorgungskamera
+# Entsorgungskamera (nur Inhalt der virtuellen Kamera, LIVI-Seite bleibt)
 action: headunit.camera_show
 data:
   layout: entsorgen
+
+# Taster am Armaturenbrett: Rangieren ein/aus
+action: switch.toggle
+target:
+  entity_id: switch.headunit_kamera_rangieren
+
+# Headunit einschalten bzw. herunterfahren
+action: button.press
+target:
+  entity_id: button.headunit_einschalten_wake_on_lan
 ```
+
+Voraussetzung für das Öffnen der Kameraseite: LIVI mit dem Telemetriefeld `path` (aktuelle Versionen).
 
 ## Lizenz
 

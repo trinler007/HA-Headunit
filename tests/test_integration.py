@@ -28,6 +28,8 @@ def _bodies(aioclient_mock):
 
 async def _setup(hass, aioclient_mock, options):
     aioclient_mock.post(URL, status=204)
+    if options.get("camview_enabled"):
+        aioclient_mock.get(f"{CAM}/status", json={"layouts": {}})
     entry = MockConfigEntry(
         domain=DOMAIN,
         title="Headunit",
@@ -267,3 +269,74 @@ async def test_agent_notify_unreachable(hass, aioclient_mock):
     assert hass.states.get("binary_sensor.headunit_agent_reachable").state == "off"
     with pytest.raises(Exception):
         await hass.services.async_call(DOMAIN, "notify", {"title": "x"}, blocking=True)
+
+
+STATUS = {"layouts": {"reverse": [1, 2], "rangieren": [1, 3, 4, 5]}, "layout": "reverse"}
+
+
+async def test_layout_switches_open_livi_camera_page(hass, aioclient_mock):
+    aioclient_mock.get(f"{CAM}/status", json=STATUS)
+    aioclient_mock.get(f"{CAM}/show", json=STATUS)
+    aioclient_mock.get(f"{CAM}/hide", json=STATUS)
+    await _setup(hass, aioclient_mock, {
+        "camview_enabled": True, "camview_port": 8088, "camview_token": "geheim",
+    })
+    await _settle(hass)
+    state = hass.states.get("switch.headunit_kamera_rangieren") or hass.states.get(
+        "switch.headunit_camera_rangieren")
+    assert state is not None and state.state == "off"
+    eid = state.entity_id
+
+    aioclient_mock.clear_requests()
+    aioclient_mock.post(URL, status=204)
+    aioclient_mock.get(f"{CAM}/show", json=STATUS)
+    aioclient_mock.get(f"{CAM}/hide", json=STATUS)
+    await hass.services.async_call("switch", "turn_on", {"entity_id": eid}, blocking=True)
+    assert hass.states.get(eid).state == "on"
+    shows = [c for c in aioclient_mock.mock_calls if str(c[1]).startswith(f"{CAM}/show")]
+    assert "layout=rangieren" in str(shows[0][1])
+    assert _bodies(aioclient_mock)[-2:] == [{"path": "/-"}, {"path": "/camera"}]
+
+    await hass.services.async_call("switch", "turn_off", {"entity_id": eid}, blocking=True)
+    assert hass.states.get(eid).state == "off"
+    assert any(str(c[1]).startswith(f"{CAM}/hide") for c in aioclient_mock.mock_calls)
+    assert _bodies(aioclient_mock)[-1] == {"path": "/projection"}
+
+
+AGENT = "http://hu.local:8090"
+
+
+async def test_power_buttons_and_wake(hass, aioclient_mock, monkeypatch):
+    aioclient_mock.get(f"{AGENT}/status", json={
+        "toasts": {"ready": True}, "view": {"visible": False, "url": None},
+        "host": {"hostname": "hu", "interface": "eth0", "mac": "aa:bb:cc:dd:ee:ff"},
+    })
+    aioclient_mock.post(f"{AGENT}/power", status=202, json={"power": "poweroff"})
+    await _setup(hass, aioclient_mock, {
+        "agent_enabled": True, "agent_port": 8090, "agent_token": "t",
+        "wol_broadcast": "192.168.107.255",
+    })
+    await _settle(hass)
+    buttons = [s.entity_id for s in hass.states.async_all("button")]
+    assert len(buttons) == 3
+    shutdown = next(b for b in buttons if "herunter" in b or "shut" in b)
+    wake = next(b for b in buttons if "wake" in b or "einschalten" in b)
+
+    await hass.services.async_call("button", "press", {"entity_id": shutdown}, blocking=True)
+    posts = [c for c in aioclient_mock.mock_calls if str(c[1]) == f"{AGENT}/power"]
+    assert posts and posts[0][2] == {"action": "poweroff"}
+
+    sent = []
+
+    class FakeSock:
+        def __init__(self, *a): pass
+        def __enter__(self): return self
+        def __exit__(self, *a): return False
+        def setsockopt(self, *a): pass
+        def sendto(self, data, addr): sent.append((data, addr))
+
+    import custom_components.headunit.bridge as bridge_mod
+    monkeypatch.setattr(bridge_mod.socket, "socket", FakeSock)
+    await hass.services.async_call("button", "press", {"entity_id": wake}, blocking=True)
+    assert sent and sent[0][1] == ("192.168.107.255", 9)
+    assert sent[0][0] == b"\xff" * 6 + bytes.fromhex("aabbccddeeff") * 16

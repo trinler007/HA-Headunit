@@ -111,12 +111,14 @@
       },
       "agent": {
         "title": "Meldungen & Fahrzeugansicht",
-        "description": "Agent auf der Headunit (nx01-agent): blendet Meldungen und ein HA-Dashboard über LIVI ein. Token aus /etc/nx01/agent.toml.",
+        "description": "Agent auf der Headunit (nx01-agent): Meldungen, HA-Dashboard über LIVI, Herunterfahren/Neustart. Token aus /etc/nx01/agent.toml. Wake-on-LAN braucht die MAC-Adresse (wird automatisch gelernt, sobald der Agent einmal erreichbar war) und eine Broadcast-Adresse im Netzsegment der Headunit.",
         "data": {
           "agent_enabled": "Agent verwenden",
           "agent_port": "Port",
           "agent_token": "API-Token",
-          "view_path": "Dashboard der Fahrzeugansicht"
+          "view_path": "Dashboard der Fahrzeugansicht",
+          "wol_mac": "MAC-Adresse für Wake-on-LAN (leer = vom Agent gelernt)",
+          "wol_broadcast": "Broadcast-Adresse für Wake-on-LAN"
         }
       }
     }
@@ -142,6 +144,20 @@
       },
       "vehicle_view": {
         "name": "Fahrzeugansicht"
+      },
+      "camera_layout": {
+        "name": "Kamera {layout}"
+      }
+    },
+    "button": {
+      "shutdown": {
+        "name": "Herunterfahren"
+      },
+      "reboot": {
+        "name": "Neustart"
+      },
+      "wake": {
+        "name": "Einschalten (Wake-on-LAN)"
       }
     }
   },

@@ -4,6 +4,8 @@ from __future__ import annotations
 
 import asyncio
 from collections.abc import Callable
+import re
+import socket
 from datetime import datetime, timedelta
 import logging
 from typing import Any
@@ -14,6 +16,7 @@ from homeassistant.config_entries import ConfigEntry
 from homeassistant.const import ATTR_UNIT_OF_MEASUREMENT, CONF_HOST
 from homeassistant.core import CALLBACK_TYPE, Event, EventStateChangedData, HomeAssistant, callback
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
+from homeassistant.helpers.storage import Store
 from homeassistant.helpers.event import (
     async_call_later,
     async_track_state_change_event,
@@ -25,6 +28,14 @@ from .const import (
     CONF_AGENT_PORT,
     CONF_AGENT_TOKEN,
     CONF_VIEW_PATH,
+    CONF_WOL_BROADCAST,
+    CONF_WOL_MAC,
+    DEFAULT_WOL_BROADCAST,
+    DOMAIN,
+    LIVI_CAMERA_PAGE,
+    LIVI_PATH_RESET,
+    LIVI_RETURN_PAGE,
+    WOL_PORT,
     DEFAULT_AGENT_PORT,
     DEFAULT_VIEW_PATH,
     CONF_CAMVIEW_ENABLED,
@@ -80,6 +91,13 @@ class HeadunitBridge:
         self._listeners: list[Callable[[], None]] = []
         # Manuelle Übersteuerung (Schalter): Feld -> Wert, hat Vorrang vor der Zuordnung
         self.overrides: dict[str, Any] = {}
+        # Kameralayouts aus camview (Name -> Kanäle) und das per Schalter gewählte
+        self.layouts: dict[str, list[int]] = {}
+        self.active_layout: str | None = None
+        # Gelernte Werte, die auch bei ausgeschalteter Headunit gebraucht werden
+        self._store: Store[dict[str, Any]] = Store(hass, 1, f"{DOMAIN}.{entry.entry_id}")
+        self.learned: dict[str, Any] = {}
+        self._layout_listeners: list[Callable[[], None]] = []
 
     # --- Konfiguration ------------------------------------------------------
     @property
@@ -144,7 +162,19 @@ class HeadunitBridge:
         return self._opts.get("reverse")
 
     # --- Lebenszyklus -------------------------------------------------------
+    async def async_load(self) -> None:
+        """Gelernte Werte (MAC, Layouts) laden – vor dem Aufbau der Entitäten."""
+        self.learned = await self._store.async_load() or {}
+        self.layouts = {k: list(v) for k, v in self.learned.get("layouts", {}).items()}
+
+    def _learn(self, key: str, value: Any) -> None:
+        if self.learned.get(key) != value:
+            self.learned[key] = value
+            self._store.async_delay_save(lambda: self.learned, 5)
+
     async def async_start(self) -> None:
+        if self.camview_enabled:
+            self.hass.async_create_task(self.async_camview_status())
         if self.agent_enabled:
             self.hass.async_create_task(self.async_agent_status())
         watched = (
@@ -296,6 +326,8 @@ class HeadunitBridge:
     @callback
     def _snapshot_tick(self, _now: datetime) -> None:
         self.hass.async_create_task(self.async_push_snapshot())
+        if self.camview_enabled and not self.layouts:
+            self.hass.async_create_task(self.async_camview_status())
         if self.agent_enabled:
             self.hass.async_create_task(self.async_agent_status())
 
@@ -316,7 +348,11 @@ class HeadunitBridge:
             @callback
             def _hide(_now: datetime) -> None:
                 self._hide_cancel = None
-                self.hass.async_create_task(self.async_camera_hide())
+                if self.active_layout:
+                    # Vorher per Schalter gewähltes Layout wiederherstellen
+                    self.hass.async_create_task(self.async_camera_show(layout=self.active_layout))
+                else:
+                    self.hass.async_create_task(self.async_camera_hide())
 
             self._hide_cancel = async_call_later(self.hass, delay, _hide)
 
@@ -356,26 +392,79 @@ class HeadunitBridge:
         return ok
 
     async def _camview(self, path: str, params: dict[str, str] | None = None) -> bool:
+        return await self._camview_json(path, params) is not None
+
+    async def _camview_json(
+        self, path: str, params: dict[str, str] | None = None
+    ) -> dict[str, Any] | None:
         if not self.camview_enabled:
-            return False
+            return None
         port = self._opts.get(CONF_CAMVIEW_PORT, DEFAULT_CAMVIEW_PORT)
         url = f"http://{self._opts[CONF_HOST]}:{port}{path}"
         headers = {}
         if token := self._opts.get(CONF_CAMVIEW_TOKEN):
             headers["Authorization"] = f"Bearer {token}"
+        body: dict[str, Any] | None = None
         try:
             async with self._session.get(
                 url, params=params, headers=headers,
                 timeout=aiohttp.ClientTimeout(total=HTTP_TIMEOUT_S),
             ) as resp:
                 ok = resp.status < 300
-                if not ok:
+                if ok:
+                    try:
+                        data = await resp.json(content_type=None)
+                    except ValueError:
+                        data = None
+                    body = data if isinstance(data, dict) else {}
+                else:
                     _LOGGER.warning("camview %s: HTTP %s", path, resp.status)
         except (aiohttp.ClientError, TimeoutError) as err:
             _LOGGER.warning("camview %s nicht erreichbar: %s", path, err)
             ok = False
         if self.camview_available != ok:
             self.camview_available = ok
+            self._notify()
+        if body and isinstance(body.get("layouts"), dict):
+            self._set_layouts(body["layouts"])
+        return body
+
+    def _set_layouts(self, layouts: dict[str, Any]) -> None:
+        clean = {
+            str(k): [int(c) for c in v]
+            for k, v in layouts.items()
+            if isinstance(v, list)
+        }
+        if clean != self.layouts:
+            self.layouts = clean
+            self._learn("layouts", clean)
+            for cb in list(self._layout_listeners):
+                cb()
+
+    def add_layout_listener(self, cb: Callable[[], None]) -> CALLBACK_TYPE:
+        self._layout_listeners.append(cb)
+        return lambda: self._layout_listeners.remove(cb)
+
+    async def async_camview_status(self) -> dict[str, Any] | None:
+        return await self._camview_json("/status")
+
+    async def async_layout(self, name: str | None) -> bool:
+        """Layout in camview wählen und LIVIs Kameraseite öffnen; None = zurück zu Android Auto.
+
+        LIVI öffnet eine Seite über das Telemetriefeld "path" nur, wenn es sich ändert –
+        daher vorher ein Platzhalter, damit die Kameraseite jedes Mal aufgeht.
+        """
+        if name is None:
+            ok = await self.async_camera_hide()
+            await self.async_push({"path": LIVI_RETURN_PAGE})
+            self.active_layout = None
+            self._notify()
+            return ok
+        ok = await self.async_camera_show(layout=name)
+        if ok:
+            await self.async_push({"path": LIVI_PATH_RESET})
+            await self.async_push({"path": LIVI_CAMERA_PAGE})
+            self.active_layout = name
             self._notify()
         return ok
 
@@ -417,6 +506,8 @@ class HeadunitBridge:
             reachable = False
         changed = self.agent_available != reachable
         self.agent_available = reachable
+        if result and isinstance(result.get("host"), dict) and result["host"].get("mac"):
+            self._learn("mac", result["host"]["mac"])
         if result and isinstance(result.get("view"), dict):
             vis = bool(result["view"].get("visible"))
             changed |= vis != self.view_visible
@@ -446,3 +537,36 @@ class HeadunitBridge:
 
     async def async_view_hide(self) -> bool:
         return await self._agent("POST", "/view/hide") is not None
+
+    # --- Ein/Aus -----------------------------------------------------------------
+    async def async_power(self, action: str) -> bool:
+        """Herunterfahren ("poweroff") oder Neustart ("reboot") über den Agent."""
+        return await self._agent("POST", "/power", {"action": action}) is not None
+
+    @property
+    def wol_mac(self) -> str | None:
+        return self._opts.get(CONF_WOL_MAC) or self.learned.get("mac")
+
+    async def async_wake(self) -> None:
+        """Wake-on-LAN: Magic Packet an die (eingetragene oder gelernte) MAC-Adresse."""
+        mac = self.wol_mac
+        if not mac:
+            raise ValueError("MAC-Adresse unbekannt (Agent noch nie erreicht und keine eingetragen)")
+        packet = magic_packet(mac)
+        target = self._opts.get(CONF_WOL_BROADCAST) or DEFAULT_WOL_BROADCAST
+
+        def send() -> None:
+            with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as sock:
+                sock.setsockopt(socket.SOL_SOCKET, socket.SO_BROADCAST, 1)
+                sock.sendto(packet, (target, WOL_PORT))
+
+        await self.hass.async_add_executor_job(send)
+        _LOGGER.info("Wake-on-LAN an %s über %s gesendet", mac, target)
+
+
+def magic_packet(mac: str) -> bytes:
+    """6× 0xFF, dann 16× die MAC-Adresse."""
+    hexmac = re.sub(r"[^0-9a-fA-F]", "", mac)
+    if len(hexmac) != 12:
+        raise ValueError(f"ungültige MAC-Adresse: {mac}")
+    return b"\xff" * 6 + bytes.fromhex(hexmac) * 16
