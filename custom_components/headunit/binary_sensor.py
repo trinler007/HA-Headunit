@@ -28,7 +28,7 @@ async def async_setup_entry(
         entities.append(CamviewConnected(bridge, entry))
     if bridge.agent_enabled:
         entities += [AgentConnected(bridge, entry), ServicesProblem(bridge, entry),
-                     SmartProblem(bridge, entry)]
+                     SmartProblem(bridge, entry), RebootRequired(bridge, entry)]
     async_add_entities(entities)
 
 
@@ -147,3 +147,23 @@ class SmartProblem(_Problem):
     @property
     def extra_state_attributes(self) -> dict[str, Any]:
         return dict(self._smart or {})
+
+
+class RebootRequired(_Base):
+    """Neustart nötig (neuer Kernel bzw. Debian-Markierung); bleibt ohne Verbindung stehen."""
+
+    _attr_device_class = None
+    _attr_icon = "mdi:restart-alert"
+
+    def __init__(self, bridge: HeadunitBridge, entry: HeadunitConfigEntry) -> None:
+        super().__init__(bridge, entry)
+        self._attr_translation_key = "reboot_required"
+        self._attr_unique_id = f"{entry.entry_id}_reboot_required"
+
+    @property
+    def available(self) -> bool:
+        return bool(self.bridge.updates)
+
+    @property
+    def is_on(self) -> bool | None:
+        return bool((self.bridge.updates or {}).get("reboot_required"))

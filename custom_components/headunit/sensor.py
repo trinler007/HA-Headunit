@@ -87,6 +87,49 @@ SENSORS: tuple[HealthDescription, ...] = (
 )
 
 
+class UpdatesSensor(SensorEntity):
+    """Wartung: ausstehende OS-Updates und letzte Prüfung (bleiben ohne Verbindung stehen)."""
+
+    _attr_has_entity_name = True
+    _attr_should_poll = False
+
+    def __init__(self, bridge: HeadunitBridge, entry: HeadunitConfigEntry, key: str) -> None:
+        self.bridge = bridge
+        self.key = key
+        self._attr_translation_key = key
+        self._attr_unique_id = f"{entry.entry_id}_{key}"
+        self._attr_device_info = device_info(bridge, entry)
+        if key == "os_updates":
+            self._attr_icon = "mdi:package-up"
+            self._attr_state_class = SensorStateClass.MEASUREMENT
+        else:
+            self._attr_device_class = SensorDeviceClass.TIMESTAMP
+            self._attr_entity_category = EntityCategory.DIAGNOSTIC
+
+    @property
+    def available(self) -> bool:
+        return bool(self.bridge.updates)
+
+    @property
+    def native_value(self) -> Any:
+        u = self.bridge.updates or {}
+        if self.key == "os_updates":
+            return (u.get("os") or {}).get("count")
+        ts = u.get("checked")
+        return datetime.fromtimestamp(ts, timezone.utc) if isinstance(ts, (int, float)) else None
+
+    @property
+    def extra_state_attributes(self) -> dict[str, Any] | None:
+        if self.key != "os_updates":
+            return None
+        os_ = (self.bridge.updates or {}).get("os") or {}
+        return {"security": os_.get("security"), "kernel": os_.get("kernel"),
+                "packages": [p.get("name") for p in os_.get("packages") or []]}
+
+    async def async_added_to_hass(self) -> None:
+        self.async_on_remove(self.bridge.add_listener(self.async_write_ha_state))
+
+
 async def async_setup_entry(
     hass: HomeAssistant,
     entry: HeadunitConfigEntry,
@@ -95,6 +138,7 @@ async def async_setup_entry(
     bridge = entry.runtime_data
     if bridge.agent_enabled:
         async_add_entities(HealthSensor(bridge, entry, d) for d in SENSORS)
+        async_add_entities(UpdatesSensor(bridge, entry, k) for k in ("os_updates", "updates_checked"))
 
 
 class HealthSensor(SensorEntity):

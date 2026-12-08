@@ -139,6 +139,9 @@
       },
       "smart_problem": {
         "name": "SSD health"
+      },
+      "reboot_required": {
+        "name": "Restart required"
       }
     },
     "switch": {
@@ -164,6 +167,9 @@
       },
       "wake": {
         "name": "Power on (Wake-on-LAN)"
+      },
+      "check_updates": {
+        "name": "Check for updates"
       }
     },
     "sensor": {
@@ -196,6 +202,23 @@
       },
       "ssd_hours": {
         "name": "SSD power-on time"
+      },
+      "os_updates": {
+        "name": "Pending OS updates"
+      },
+      "updates_checked": {
+        "name": "Updates last checked"
+      }
+    },
+    "update": {
+      "update_os": {
+        "name": "Operating system"
+      },
+      "update_livi": {
+        "name": "LIVI"
+      },
+      "update_headunit": {
+        "name": "Headunit software"
       }
     }
   },

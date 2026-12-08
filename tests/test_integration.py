@@ -32,6 +32,7 @@ async def _setup(hass, aioclient_mock, options):
         aioclient_mock.get(f"{CAM}/status", json={"layouts": {}})
     if options.get("agent_enabled"):
         aioclient_mock.get("http://hu.local:8090/health", status=404, json={"error": "not found"})
+        aioclient_mock.get("http://hu.local:8090/updates", status=404, json={"error": "not found"})
     entry = MockConfigEntry(
         domain=DOMAIN,
         title="Headunit",
@@ -320,7 +321,7 @@ async def test_power_buttons_and_wake(hass, aioclient_mock, monkeypatch):
     })
     await _settle(hass)
     buttons = [s.entity_id for s in hass.states.async_all("button")]
-    assert len(buttons) == 3
+    assert len(buttons) == 4
     shutdown = next(b for b in buttons if "herunter" in b or "shut" in b)
     wake = next(b for b in buttons if "wake" in b or "einschalten" in b)
 
@@ -388,3 +389,57 @@ async def test_health_old_agent(hass, aioclient_mock):
     assert bridge.health is None
     cpu = [s for s in hass.states.async_all("sensor") if s.entity_id.endswith("cpu_usage")][0]
     assert cpu.state == "unavailable"
+
+
+UPDATES = {
+    "updates": {
+        "checked": 1796734084,
+        "os": {"version": "13.2", "kernel": "6.12.0", "count": 2, "security": 1,
+               "packages": [{"name": "openssl", "version": "3.5.1", "source": "trixie-security"},
+                            {"name": "curl", "version": "8.14", "source": "trixie"}]},
+        "reboot_required": True,
+        "livi": {"installed": "v10.7", "latest": "v10.8"},
+        "headunit": {"installed": "abc1234", "latest": "abc1234", "behind": 0},
+    },
+    "job": {"target": "check", "state": "ok", "finished": 1796734090},
+}
+
+
+async def test_updates_entities_keep_last_state(hass, aioclient_mock):
+    aioclient_mock.get(f"{AGENT}/updates", json=UPDATES)
+    aioclient_mock.get(f"{AGENT}/status", json={"toasts": {}, "view": {"visible": False}})
+    aioclient_mock.post(f"{AGENT}/updates/run", status=202, json={"started": "livi"})
+    await _setup(hass, aioclient_mock, {"agent_enabled": True, "agent_port": 8090, "agent_token": "t"})
+    bridge = hass.config_entries.async_entries("headunit")[0].runtime_data
+    await bridge.async_agent_status()
+    await bridge.async_agent_updates()
+    await hass.async_block_till_done()
+
+    def ent(domain, suffix):
+        return next(s for s in hass.states.async_all(domain) if s.entity_id.endswith(suffix))
+
+    livi = ent("update", "livi")
+    assert livi.state == "on"
+    assert livi.attributes["installed_version"] == "v10.7"
+    assert livi.attributes["latest_version"] == "v10.8"
+    os_ = ent("update", "operating_system")
+    assert os_.state == "on" and os_.attributes["latest_version"] == "13.2 (+2)"
+    assert ent("update", "headunit_software").state == "off"
+    assert ent("sensor", "pending_os_updates").state == "2"
+    assert ent("binary_sensor", "restart_required").state == "on"
+
+    await hass.services.async_call("update", "install", {"entity_id": livi.entity_id}, blocking=True)
+    runs = [c for c in aioclient_mock.mock_calls if str(c[1]) == f"{AGENT}/updates/run"]
+    assert runs[0][2] == {"target": "livi"}
+    assert ent("update", "livi").attributes["in_progress"] is True
+
+    # Headunit weg: letzter Stand bleibt sichtbar, Installieren schlägt fehl
+    bridge.agent_available = False
+    bridge.update_job = None
+    bridge._notify()
+    await hass.async_block_till_done()
+    assert ent("update", "livi").state == "on"
+    import pytest
+    from homeassistant.exceptions import HomeAssistantError
+    with pytest.raises(HomeAssistantError):
+        await hass.services.async_call("update", "install", {"entity_id": livi.entity_id}, blocking=True)

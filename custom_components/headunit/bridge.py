@@ -6,6 +6,7 @@ import asyncio
 from collections.abc import Callable
 import re
 import socket
+import time
 from datetime import datetime, timedelta
 import logging
 from typing import Any
@@ -100,6 +101,10 @@ class HeadunitBridge:
         self._layout_listeners: list[Callable[[], None]] = []
         # Gesundheitswerte vom Agent (GET /health), None = nicht verfügbar
         self.health: dict[str, Any] | None = None
+        # Wartung (GET /updates): letzter bekannter Stand, bleibt bei Nichterreichbarkeit
+        # stehen und überdauert HA-Neustarts (gespeichert)
+        self.updates: dict[str, Any] | None = None
+        self.update_job: dict[str, Any] | None = None
 
     # --- Konfiguration ------------------------------------------------------
     @property
@@ -168,6 +173,8 @@ class HeadunitBridge:
         """Gelernte Werte (MAC, Layouts) laden – vor dem Aufbau der Entitäten."""
         self.learned = await self._store.async_load() or {}
         self.layouts = {k: list(v) for k, v in self.learned.get("layouts", {}).items()}
+        self.updates = self.learned.get("updates")
+        self.update_job = self.learned.get("update_job")
 
     def _learn(self, key: str, value: Any) -> None:
         if self.learned.get(key) != value:
@@ -180,6 +187,7 @@ class HeadunitBridge:
         if self.agent_enabled:
             self.hass.async_create_task(self.async_agent_status())
             self.hass.async_create_task(self.async_agent_health())
+            self.hass.async_create_task(self.async_agent_updates())
         watched = (
             set(self._field_map().values())
             | set(self._gps_entities().values())
@@ -521,6 +529,45 @@ class HeadunitBridge:
 
     async def async_agent_status(self) -> dict[str, Any] | None:
         return await self._agent("GET", "/status")
+
+    async def async_agent_updates(self) -> None:
+        """Stand der Wartung holen; bei Fehlern bleibt der letzte Stand stehen."""
+        try:
+            result = await self._agent("GET", "/updates")
+        except ValueError:      # älterer Agent ohne /updates
+            return
+        if not result:
+            return
+        upd, job = result.get("updates"), result.get("job")
+        changed = False
+        if upd is not None and upd != self.updates:
+            self.updates = upd
+            self._learn("updates", upd)
+            changed = True
+        if job is not None and job != self.update_job:
+            self.update_job = job
+            self._learn("update_job", job)
+            changed = True
+        if changed:
+            self._notify()
+
+    async def async_update_run(self, target: str) -> None:
+        """Wartung auf der Headunit starten: check | os | livi | headunit."""
+        if not self.agent_available:
+            raise ValueError("Headunit nicht erreichbar")
+        result = await self._agent("POST", "/updates/run", {"target": target})
+        if result is None:
+            raise ValueError("Wartung läuft bereits oder konnte nicht gestartet werden")
+        # Sofort als laufend anzeigen; der echte Stand kommt mit der nächsten Abfrage
+        self.update_job = {"target": target, "state": "running", "started": int(time.time())}
+        self._notify()
+
+    def update_running(self, target: str | None = None) -> bool:
+        job = self.update_job or {}
+        if job.get("state") != "running" or (target is not None and job.get("target") != target):
+            return False
+        # Hängengebliebener Stand (z. B. Headunit während der Wartung ausgeschaltet)
+        return time.time() - (job.get("started") or 0) < 2 * 3600
 
     async def async_agent_health(self) -> None:
         """CPU, RAM, Datenträger, Temperatur, Dienste, SMART (Agent ab 06.12.)."""

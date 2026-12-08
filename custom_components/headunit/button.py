@@ -25,6 +25,7 @@ async def async_setup_entry(
             PowerButton(bridge, entry, "poweroff", "shutdown", "mdi:power"),
             PowerButton(bridge, entry, "reboot", "reboot", "mdi:restart", ButtonDeviceClass.RESTART),
             WakeButton(bridge, entry),
+            CheckUpdatesButton(bridge, entry),
         ]
     )
 
@@ -87,3 +88,20 @@ class WakeButton(_Base):
             await self.bridge.async_wake()
         except (ValueError, OSError) as err:
             raise HomeAssistantError(f"Wake-on-LAN fehlgeschlagen: {err}") from err
+
+
+class CheckUpdatesButton(_Base):
+    """Sofort nach Updates suchen (sonst alle 6 h auf der Headunit)."""
+
+    def __init__(self, bridge: HeadunitBridge, entry: HeadunitConfigEntry) -> None:
+        super().__init__(bridge, entry, "check_updates", "mdi:update")
+
+    @property
+    def available(self) -> bool:
+        return self.bridge.agent_available is True
+
+    async def async_press(self) -> None:
+        try:
+            await self.bridge.async_update_run("check")
+        except ValueError as err:
+            raise HomeAssistantError(str(err)) from err
