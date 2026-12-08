@@ -133,6 +133,12 @@
       },
       "agent_connected": {
         "name": "Agent erreichbar"
+      },
+      "services_problem": {
+        "name": "Dienste"
+      },
+      "smart_problem": {
+        "name": "SSD-Zustand"
       }
     },
     "switch": {
@@ -158,6 +164,38 @@
       },
       "wake": {
         "name": "Einschalten (Wake-on-LAN)"
+      }
+    },
+    "sensor": {
+      "cpu": {
+        "name": "CPU-Auslastung"
+      },
+      "cpu_temp": {
+        "name": "CPU-Temperatur"
+      },
+      "load": {
+        "name": "Last (1 min)"
+      },
+      "memory": {
+        "name": "Arbeitsspeicher"
+      },
+      "disk": {
+        "name": "Datenträger belegt"
+      },
+      "disk_free": {
+        "name": "Datenträger frei"
+      },
+      "boot": {
+        "name": "Letzter Start"
+      },
+      "ssd_temp": {
+        "name": "SSD-Temperatur"
+      },
+      "ssd_wear": {
+        "name": "SSD-Verschleiß"
+      },
+      "ssd_hours": {
+        "name": "SSD-Betriebsstunden"
       }
     }
   },

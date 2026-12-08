@@ -30,6 +30,8 @@ async def _setup(hass, aioclient_mock, options):
     aioclient_mock.post(URL, status=204)
     if options.get("camview_enabled"):
         aioclient_mock.get(f"{CAM}/status", json={"layouts": {}})
+    if options.get("agent_enabled"):
+        aioclient_mock.get("http://hu.local:8090/health", status=404, json={"error": "not found"})
     entry = MockConfigEntry(
         domain=DOMAIN,
         title="Headunit",
@@ -340,3 +342,49 @@ async def test_power_buttons_and_wake(hass, aioclient_mock, monkeypatch):
     await hass.services.async_call("button", "press", {"entity_id": wake}, blocking=True)
     assert sent and sent[0][1] == ("192.168.107.255", 9)
     assert sent[0][0] == b"\xff" * 6 + bytes.fromhex("aabbccddeeff") * 16
+
+
+HEALTH = {
+    "boot_time": 1796700000,
+    "cpu": {"percent": 37.5, "load1": 1.2, "temp_c": 54.0},
+    "memory": {"percent": 41.0},
+    "disk": {"percent": 18.0, "free": 400_000_000_000},
+    "services": {"livi-kiosk": "active", "nx01-camview": "failed"},
+    "processes": {"livi-ui": True},
+    "smart": {"passed": True, "temp_c": 38, "wear_percent": 2, "power_on_hours": 120},
+}
+
+
+async def test_health_sensors(hass, aioclient_mock):
+    aioclient_mock.get(f"{AGENT}/health", json=HEALTH)
+    aioclient_mock.get(f"{AGENT}/status", json={"toasts": {}, "view": {"visible": False}})
+    await _setup(hass, aioclient_mock, {"agent_enabled": True, "agent_port": 8090, "agent_token": "t"})
+    bridge = hass.config_entries.async_entries("headunit")[0].runtime_data
+    await bridge.async_agent_health()
+    await hass.async_block_till_done()
+
+    def state(suffix):
+        for s in hass.states.async_all():
+            if s.entity_id.endswith(suffix):
+                return s
+        raise AssertionError(f"{suffix} fehlt: {[s.entity_id for s in hass.states.async_all()]}")
+
+    assert state("cpu_usage").state == "37.5"
+    assert state("cpu_temperature").state == "54.0"
+    assert state("memory_usage").state == "41.0"
+    assert float(state("disk_free").state) == 400.0      # vorgeschlagene Einheit GB
+    services = state("services")
+    assert services.state == "on" and services.attributes["failed"] == ["nx01-camview"]
+    assert state("ssd_health").state == "off"
+    assert state("ssd_wear").state == "2"
+
+
+async def test_health_old_agent(hass, aioclient_mock):
+    aioclient_mock.get(f"{AGENT}/status", json={"toasts": {}, "view": {"visible": False}})
+    await _setup(hass, aioclient_mock, {"agent_enabled": True, "agent_port": 8090, "agent_token": "t"})
+    bridge = hass.config_entries.async_entries("headunit")[0].runtime_data
+    await bridge.async_agent_health()
+    await hass.async_block_till_done()
+    assert bridge.health is None
+    cpu = [s for s in hass.states.async_all("sensor") if s.entity_id.endswith("cpu_usage")][0]
+    assert cpu.state == "unavailable"

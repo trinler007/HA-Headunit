@@ -1,4 +1,4 @@
-"""Erreichbarkeit von LIVI und camview."""
+"""Erreichbarkeit von LIVI, camview und Agent; Zustand von Diensten und SSD."""
 
 from __future__ import annotations
 
@@ -27,7 +27,8 @@ async def async_setup_entry(
     if bridge.camview_enabled:
         entities.append(CamviewConnected(bridge, entry))
     if bridge.agent_enabled:
-        entities.append(AgentConnected(bridge, entry))
+        entities += [AgentConnected(bridge, entry), ServicesProblem(bridge, entry),
+                     SmartProblem(bridge, entry)]
     async_add_entities(entities)
 
 
@@ -87,3 +88,62 @@ class AgentConnected(_Base):
     @property
     def is_on(self) -> bool | None:
         return self.bridge.agent_available
+
+
+class _Problem(_Base):
+    _attr_device_class = BinarySensorDeviceClass.PROBLEM
+
+    def __init__(self, bridge: HeadunitBridge, entry: HeadunitConfigEntry, key: str) -> None:
+        super().__init__(bridge, entry)
+        self._attr_translation_key = key
+        self._attr_unique_id = f"{entry.entry_id}_{key}"
+
+
+class ServicesProblem(_Problem):
+    """An, wenn ein überwachter Dienst nicht läuft oder ein LIVI-Prozess fehlt."""
+
+    def __init__(self, bridge: HeadunitBridge, entry: HeadunitConfigEntry) -> None:
+        super().__init__(bridge, entry, "services_problem")
+
+    @property
+    def available(self) -> bool:
+        return self.bridge.health is not None
+
+    def _failed(self) -> list[str]:
+        h = self.bridge.health or {}
+        bad = [n for n, st in (h.get("services") or {}).items() if st != "active"]
+        bad += [n for n, up in (h.get("processes") or {}).items() if not up]
+        return bad
+
+    @property
+    def is_on(self) -> bool | None:
+        return bool(self._failed()) if self.bridge.health is not None else None
+
+    @property
+    def extra_state_attributes(self) -> dict[str, Any]:
+        h = self.bridge.health or {}
+        return {"failed": self._failed(), "services": h.get("services"),
+                "processes": h.get("processes")}
+
+
+class SmartProblem(_Problem):
+    """An, wenn SMART den Datenträger nicht mehr als in Ordnung meldet."""
+
+    def __init__(self, bridge: HeadunitBridge, entry: HeadunitConfigEntry) -> None:
+        super().__init__(bridge, entry, "smart_problem")
+
+    @property
+    def _smart(self) -> dict[str, Any] | None:
+        return (self.bridge.health or {}).get("smart")
+
+    @property
+    def available(self) -> bool:
+        return bool(self._smart) and self._smart.get("passed") is not None
+
+    @property
+    def is_on(self) -> bool | None:
+        return None if not self.available else not self._smart["passed"]
+
+    @property
+    def extra_state_attributes(self) -> dict[str, Any]:
+        return dict(self._smart or {})

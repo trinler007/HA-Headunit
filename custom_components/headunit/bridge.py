@@ -98,6 +98,8 @@ class HeadunitBridge:
         self._store: Store[dict[str, Any]] = Store(hass, 1, f"{DOMAIN}.{entry.entry_id}")
         self.learned: dict[str, Any] = {}
         self._layout_listeners: list[Callable[[], None]] = []
+        # Gesundheitswerte vom Agent (GET /health), None = nicht verfügbar
+        self.health: dict[str, Any] | None = None
 
     # --- Konfiguration ------------------------------------------------------
     @property
@@ -177,6 +179,7 @@ class HeadunitBridge:
             self.hass.async_create_task(self.async_camview_status())
         if self.agent_enabled:
             self.hass.async_create_task(self.async_agent_status())
+            self.hass.async_create_task(self.async_agent_health())
         watched = (
             set(self._field_map().values())
             | set(self._gps_entities().values())
@@ -518,6 +521,16 @@ class HeadunitBridge:
 
     async def async_agent_status(self) -> dict[str, Any] | None:
         return await self._agent("GET", "/status")
+
+    async def async_agent_health(self) -> None:
+        """CPU, RAM, Datenträger, Temperatur, Dienste, SMART (Agent ab 06.12.)."""
+        try:
+            result = await self._agent("GET", "/health")
+        except ValueError:      # älterer Agent ohne /health
+            result = None
+        if result != self.health:
+            self.health = result
+            self._notify()
 
     async def async_notify(
         self, title: str, message: str = "", level: str = "info", timeout: float | None = None

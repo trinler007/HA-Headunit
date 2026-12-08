@@ -22,7 +22,7 @@ from .const import (
     SERVICE_VIEW_SHOW,
 )
 
-PLATFORMS: list[Platform] = [Platform.BINARY_SENSOR, Platform.BUTTON, Platform.SWITCH]
+PLATFORMS: list[Platform] = [Platform.BINARY_SENSOR, Platform.BUTTON, Platform.SENSOR, Platform.SWITCH]
 
 type HeadunitConfigEntry = ConfigEntry[HeadunitBridge]
 
