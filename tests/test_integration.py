@@ -443,3 +443,20 @@ async def test_updates_entities_keep_last_state(hass, aioclient_mock):
     from homeassistant.exceptions import HomeAssistantError
     with pytest.raises(HomeAssistantError):
         await hass.services.async_call("update", "install", {"entity_id": livi.entity_id}, blocking=True)
+
+
+async def test_snapshot_tick_polls_health_and_updates(hass, aioclient_mock):
+    aioclient_mock.get(f"{AGENT}/status", json={"toasts": {}, "view": {"visible": False}})
+    await _setup(hass, aioclient_mock, {"agent_enabled": True, "agent_port": 8090, "agent_token": "t"})
+    bridge = hass.config_entries.async_entries("headunit")[0].runtime_data
+    aioclient_mock.clear_requests()
+    aioclient_mock.post(URL, status=204)
+    aioclient_mock.get(f"{AGENT}/status", json={"toasts": {}, "view": {"visible": False}})
+    aioclient_mock.get(f"{AGENT}/health", json=HEALTH)
+    aioclient_mock.get(f"{AGENT}/updates", json=UPDATES)
+    from homeassistant.util import dt as dt_util
+    bridge._snapshot_tick(dt_util.utcnow())
+    await hass.async_block_till_done()
+    urls = {str(c[1]) for c in aioclient_mock.mock_calls}
+    assert f"{AGENT}/health" in urls and f"{AGENT}/updates" in urls
+    assert bridge.health is not None and bridge.updates is not None

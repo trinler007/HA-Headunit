@@ -341,6 +341,8 @@ class HeadunitBridge:
             self.hass.async_create_task(self.async_camview_status())
         if self.agent_enabled:
             self.hass.async_create_task(self.async_agent_status())
+            self.hass.async_create_task(self.async_agent_health())
+            self.hass.async_create_task(self.async_agent_updates())
 
     # --- Rückwärtsgang -> camview --------------------------------------------
     @callback
