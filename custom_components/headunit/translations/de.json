@@ -445,19 +445,19 @@
   "selector": {
     "car_type": {
       "options": {
-        "Diesel": "Diesel",
-        "DieselWinter": "Diesel (Winter)",
-        "Biodiesel": "Biodiesel",
-        "Gasoline": "Benzin",
-        "E85": "E85",
-        "LPG": "Autogas (LPG)",
-        "CNG": "Erdgas (CNG)",
-        "LNG": "LNG",
-        "Electric": "Elektro",
-        "Hydrogen": "Wasserstoff",
-        "HybridGasoline": "Hybrid Benzin",
-        "HybridDiesel": "Hybrid Diesel",
-        "Other": "Sonstiges"
+        "diesel": "Diesel",
+        "diesel_winter": "Diesel (Winter)",
+        "biodiesel": "Biodiesel",
+        "gasoline": "Benzin",
+        "e85": "E85",
+        "lpg": "Autogas (LPG)",
+        "cng": "Erdgas (CNG)",
+        "lng": "LNG",
+        "electric": "Elektro",
+        "hydrogen": "Wasserstoff",
+        "hybrid_gasoline": "Hybrid Benzin",
+        "hybrid_diesel": "Hybrid Diesel",
+        "other": "Sonstiges"
       }
     },
     "units": {

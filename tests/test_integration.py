@@ -470,14 +470,14 @@ async def test_static_fields_and_new_fields(hass, aioclient_mock):
     hass.states.async_set("binary_sensor.tuer_fahrer", "on")
     hass.states.async_set("binary_sensor.gurt_fahrer", "off")
     await _setup(hass, aioclient_mock, {
-        "car_type": "Diesel", "units": "metric", "language": "de",
+        "car_type": "hybrid_diesel", "units": "metric", "language": "de",
         "turnSignal": "sensor.blinker", "oilC": "sensor.oel",
         "displayBrightness": "light.dimmer",
         "door_fl": "binary_sensor.tuer_fahrer", "belt_fl": "binary_sensor.gurt_fahrer",
         "telltale_choke": "binary_sensor.gurt_fahrer",
     })
     snap = _bodies(aioclient_mock)[0]
-    assert snap["carType"] == "Diesel" and snap["units"] == "metric" and snap["language"] == "de"
+    assert snap["carType"] == "HybridDiesel" and snap["units"] == "metric" and snap["language"] == "de"
     assert snap["turnSignal"] == "left"
     assert snap["oilC"] == 100.0
     assert snap["displayBrightness"] == round(128 / 255, 3)
@@ -557,7 +557,7 @@ async def test_teltonika_gps_signal_and_repeat(hass, aioclient_mock):
 async def test_options_general_doors_gps(hass, aioclient_mock):
     entry = await _setup(hass, aioclient_mock, {})
     for step, data in (
-        ("general", {"car_type": "Diesel", "units": "metric", "temperature_unit": "c", "language": "de"}),
+        ("general", {"car_type": "diesel", "units": "metric", "temperature_unit": "c", "language": "de"}),
         ("doors", {"door_fl": "binary_sensor.tuer"}),
         ("gps", {"gps_teltonika": True, "gps_repeat": False}),
     ):
@@ -569,5 +569,5 @@ async def test_options_general_doors_gps(hass, aioclient_mock):
         assert result["type"] is FlowResultType.CREATE_ENTRY
         await hass.async_block_till_done()
     opts = entry.options
-    assert opts["car_type"] == "Diesel" and opts["door_fl"] == "binary_sensor.tuer"
+    assert opts["car_type"] == "diesel" and opts["door_fl"] == "binary_sensor.tuer"
     assert opts["gps_teltonika"] is True and opts["gps_repeat"] is False

@@ -52,10 +52,22 @@ CONF_CAR_TYPE: Final = "car_type"
 CONF_UNITS: Final = "units"
 CONF_TEMP_UNIT: Final = "temperature_unit"
 CONF_LANGUAGE: Final = "language"
-CAR_TYPES: Final = (
-    "Diesel", "DieselWinter", "Biodiesel", "Gasoline", "E85", "LPG", "CNG", "LNG",
-    "Electric", "Hydrogen", "HybridGasoline", "HybridDiesel", "Other",
-)
+# Option (Übersetzungsschlüssel, nur a-z0-9_) -> LIVI-Wert
+CAR_TYPES: Final = {
+    "diesel": "Diesel",
+    "diesel_winter": "DieselWinter",
+    "biodiesel": "Biodiesel",
+    "gasoline": "Gasoline",
+    "e85": "E85",
+    "lpg": "LPG",
+    "cng": "CNG",
+    "lng": "LNG",
+    "electric": "Electric",
+    "hydrogen": "Hydrogen",
+    "hybrid_gasoline": "HybridGasoline",
+    "hybrid_diesel": "HybridDiesel",
+    "other": "Other",
+}
 STATIC_FIELDS: Final = (
     (CONF_CAR_TYPE, "carType"),
     (CONF_UNITS, "units"),

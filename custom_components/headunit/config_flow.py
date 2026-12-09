@@ -199,7 +199,7 @@ class HeadunitOptionsFlow(OptionsFlow):
 
         schema = vol.Schema(
             {
-                vol.Optional(CONF_CAR_TYPE): pick(CAR_TYPES, CONF_CAR_TYPE),
+                vol.Optional(CONF_CAR_TYPE): pick(list(CAR_TYPES), CONF_CAR_TYPE),
                 vol.Optional(CONF_UNITS): pick(["metric", "imperial"], CONF_UNITS),
                 vol.Optional(CONF_TEMP_UNIT): pick(["c", "f"], CONF_TEMP_UNIT),
                 vol.Optional(CONF_LANGUAGE): str,

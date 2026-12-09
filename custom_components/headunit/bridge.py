@@ -26,6 +26,8 @@ from homeassistant.helpers.event import (
 )
 
 from .const import (
+    CAR_TYPES,
+    CONF_CAR_TYPE,
     CONF_GPS_REPEAT,
     CONF_GPS_TELTONIKA,
     DEFAULT_GPS_ACCURACY_M,
@@ -297,6 +299,8 @@ class HeadunitBridge:
         patch.update(self._nested_value())
         for opt, field in STATIC_FIELDS:
             if value := self._opts.get(opt):
+                if opt == CONF_CAR_TYPE:
+                    value = CAR_TYPES.get(value, value)
                 patch[field] = value
         patch.update(self.overrides)
         return patch
