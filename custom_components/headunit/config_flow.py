@@ -34,6 +34,7 @@ from .const import (
     BELTS,
     CAR_TYPES,
     CONF_CAR_TYPE,
+    CONF_GPS_COMPASS,
     CONF_GPS_REPEAT,
     CONF_GPS_TELTONIKA,
     CONF_LANGUAGE,
@@ -222,7 +223,7 @@ class HeadunitOptionsFlow(OptionsFlow):
         )
 
     async def async_step_gps(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
-        keys = [CONF_GPS_TELTONIKA, CONF_GPS_REPEAT, CONF_GPS_TRACKER, CONF_GPS_ALTITUDE,
+        keys = [CONF_GPS_TELTONIKA, CONF_GPS_REPEAT, CONF_GPS_COMPASS, CONF_GPS_TRACKER, CONF_GPS_ALTITUDE,
                 CONF_GPS_SPEED, CONF_GPS_HEADING, CONF_GPS_ACCURACY]
         if user_input is not None:
             return self._save(user_input, keys)
@@ -232,6 +233,7 @@ class HeadunitOptionsFlow(OptionsFlow):
             {
                 vol.Required(CONF_GPS_TELTONIKA, default=cur.get(CONF_GPS_TELTONIKA, False)): bool,
                 vol.Required(CONF_GPS_REPEAT, default=cur.get(CONF_GPS_REPEAT, True)): bool,
+                vol.Optional(CONF_GPS_COMPASS): sensor,
                 vol.Optional(CONF_GPS_TRACKER): _entity(("device_tracker",)),
                 vol.Optional(CONF_GPS_ALTITUDE): sensor,
                 vol.Optional(CONF_GPS_SPEED): sensor,

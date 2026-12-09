@@ -28,6 +28,7 @@ from homeassistant.helpers.event import (
 from .const import (
     CAR_TYPES,
     CONF_CAR_TYPE,
+    CONF_GPS_COMPASS,
     CONF_GPS_REPEAT,
     CONF_GPS_TELTONIKA,
     DEFAULT_GPS_ACCURACY_M,
@@ -272,9 +273,19 @@ class HeadunitBridge:
             return convert(kind, str(state.attributes.get("brightness", 255)))
         return convert(kind, state.state, state.attributes.get(ATTR_UNIT_OF_MEASUREMENT))
 
+    def _with_compass(self, gps: dict[str, Any]) -> dict[str, Any]:
+        """Im Stand (kein GPS-Kurs) die Ausrichtung aus dem Kompass-Sensor einsetzen."""
+        if gps.get("heading") is not None or not (ent := self._opts.get(CONF_GPS_COMPASS)):
+            return gps
+        state = self.hass.states.get(ent)
+        deg = convert("number", state.state) if state else None
+        if isinstance(deg, (int, float)) and 0 <= deg <= 360:
+            return {**gps, "heading": round(float(deg) % 360, 1)}
+        return gps
+
     def _gps_value(self) -> dict[str, Any] | None:
         if self._gps_live is not None and time.monotonic() - self._gps_live_at < GPS_STALE_S:
-            return dict(self._gps_live)
+            return self._with_compass(dict(self._gps_live))
         ents = self._gps_entities()
         tracker = self.hass.states.get(ents.get(CONF_GPS_TRACKER, ""))
         if tracker is None:
@@ -357,6 +368,7 @@ class HeadunitBridge:
         gps = teltonika_gps(fix, int(time.time() * 1000))
         if gps is None:
             return
+        gps = self._with_compass(gps)
         now = time.monotonic()
         self._gps_live, self._gps_live_at, self._gps_source_at = gps, now, now
         self.gps_stats["teltonika_fixes"] += 1

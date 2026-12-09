@@ -169,7 +169,7 @@ def gps_patch(
 
 def teltonika_gps(fix: dict[str, Any], now_ms: int) -> dict[str, Any] | None:
     """gps-Block aus einem HA-Teltonika-NMEA-Fix (Signal teltonika_gps_fix)."""
-    from .const import HDOP_TO_M
+    from .const import HDOP_TO_M, HEADING_MIN_SPEED_MS
 
     lat, lng = fix.get("latitude"), fix.get("longitude")
     if not isinstance(lat, (int, float)) or not isinstance(lng, (int, float)):
@@ -183,7 +183,7 @@ def teltonika_gps(fix: dict[str, Any], now_ms: int) -> dict[str, Any] | None:
         gps["speedMs"] = round(max(kmh, 0.0) / 3.6, 2)
     # Kurs erst ab 2 m/s: im Stand liefert der Empfänger 0° bzw. einen veralteten Wert
     # (null statt weglassen: LIVI führt den gps-Block feldweise zusammen und behielte sonst 0°)
-    if isinstance(course := fix.get("angle"), (int, float)) and gps.get("speedMs", 0) >= 2.0:
+    if isinstance(course := fix.get("angle"), (int, float)) and gps.get("speedMs", 0) >= HEADING_MIN_SPEED_MS:
         gps["heading"] = float(course) % 360
     else:
         gps["heading"] = None

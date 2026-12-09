@@ -603,3 +603,22 @@ def test_teltonika_gps_no_heading_when_standing():
     from custom_components.headunit.convert import teltonika_gps
     gps = teltonika_gps({"latitude": 47.7, "longitude": 10.3, "speed": 0.0, "angle": 0.0, "accuracy": 0.5}, 1)
     assert gps["heading"] is None and gps["speedMs"] == 0.0 and gps["accuracyM"] == 2.5
+
+
+async def test_compass_heading_when_standing(hass, aioclient_mock):
+    from homeassistant.helpers.dispatcher import async_dispatcher_send
+    hass.states.async_set("sensor.ausrichtung_geo", "123.4", {"unit_of_measurement": "°"})
+    await _setup(hass, aioclient_mock, {"gps_teltonika": True, "gps_compass": "sensor.ausrichtung_geo"})
+    fix = {"latitude": 47.7, "longitude": 10.3, "speed": 0.0, "angle": 0.0, "accuracy": 0.5, "fix_status": 1}
+    async_dispatcher_send(hass, "teltonika_gps_fix", "router", fix)
+    await _settle(hass)
+    assert _bodies(aioclient_mock)[-1]["gps"]["heading"] == 123.4
+    # in Fahrt gilt der GPS-Kurs
+    async_dispatcher_send(hass, "teltonika_gps_fix", "router", {**fix, "speed": 50.0, "angle": 270.0})
+    await _settle(hass)
+    assert _bodies(aioclient_mock)[-1]["gps"]["heading"] == 270.0
+    # Kompass nicht verfügbar -> im Stand kein Kurs
+    hass.states.async_set("sensor.ausrichtung_geo", "unavailable")
+    async_dispatcher_send(hass, "teltonika_gps_fix", "router", fix)
+    await _settle(hass)
+    assert _bodies(aioclient_mock)[-1]["gps"]["heading"] is None

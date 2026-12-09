@@ -76,6 +76,7 @@
         "data": {
           "gps_teltonika": "Position direkt aus HA-Teltonika (NMEA)",
           "gps_repeat": "Position sekündlich wiederholen",
+          "gps_compass": "Ausrichtung geografisch (° von Nord) – ersetzt im Stand den GPS-Kurs",
           "gps_tracker": "Positions-Tracker",
           "gps_altitude": "Höhe",
           "gps_speed": "Geschwindigkeit (GPS)",

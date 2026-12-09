@@ -37,6 +37,9 @@ CONF_GPS_HEADING: Final = "gps_heading"
 CONF_GPS_ACCURACY: Final = "gps_accuracy"
 # Position direkt aus HA-Teltonika (Dispatcher-Signal je NMEA-Fix, ohne Entitäten/Recorder)
 CONF_GPS_TELTONIKA: Final = "gps_teltonika"
+# Ausrichtung (geografisch, ° von Nord) aus eigenem Sensor: ersetzt im Stand den GPS-Kurs
+CONF_GPS_COMPASS: Final = "gps_compass"
+HEADING_MIN_SPEED_MS: Final = 2.0
 SIGNAL_TELTONIKA_GPS: Final = "teltonika_gps_fix"
 # Letzte Position im Sekundentakt wiederholen: LIVI gibt nur geänderte Positionen an
 # Android Auto weiter; ohne Wiederholung hält das Handy die Fahrzeugposition im Stand
