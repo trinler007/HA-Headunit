@@ -602,4 +602,4 @@ async def test_gps_diagnostic_sensor(hass, aioclient_mock):
 def test_teltonika_gps_no_heading_when_standing():
     from custom_components.headunit.convert import teltonika_gps
     gps = teltonika_gps({"latitude": 47.7, "longitude": 10.3, "speed": 0.0, "angle": 0.0, "accuracy": 0.5}, 1)
-    assert "heading" not in gps and gps["speedMs"] == 0.0 and gps["accuracyM"] == 2.5
+    assert gps["heading"] is None and gps["speedMs"] == 0.0 and gps["accuracyM"] == 2.5

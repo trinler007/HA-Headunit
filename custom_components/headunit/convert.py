@@ -182,8 +182,11 @@ def teltonika_gps(fix: dict[str, Any], now_ms: int) -> dict[str, Any] | None:
     if isinstance(kmh := fix.get("speed"), (int, float)):
         gps["speedMs"] = round(max(kmh, 0.0) / 3.6, 2)
     # Kurs erst ab 2 m/s: im Stand liefert der Empfänger 0° bzw. einen veralteten Wert
+    # (null statt weglassen: LIVI führt den gps-Block feldweise zusammen und behielte sonst 0°)
     if isinstance(course := fix.get("angle"), (int, float)) and gps.get("speedMs", 0) >= 2.0:
         gps["heading"] = float(course) % 360
+    else:
+        gps["heading"] = None
     if isinstance(hdop := fix.get("accuracy"), (int, float)) and hdop > 0:
         gps["accuracyM"] = round(hdop * HDOP_TO_M, 1)
     if isinstance(sats := fix.get("satellites"), int):
