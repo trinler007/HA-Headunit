@@ -293,6 +293,14 @@
       },
       "updates_checked": {
         "name": "Updates zuletzt geprüft"
+      },
+      "gps": {
+        "name": "GPS-Quelle",
+        "state": {
+          "teltonika": "HA-Teltonika (direkt)",
+          "tracker": "device_tracker",
+          "none": "keine"
+        }
       }
     },
     "update": {

@@ -101,6 +101,8 @@ class HeadunitBridge:
         self._last_gps: dict[str, Any] | None = None
         self._last_gps_sent = 0.0
         self._gps_jitter = False
+        self._gps_source = "-"
+        self.gps_stats: dict[str, int] = {"teltonika_fixes": 0, "tracker_updates": 0, "sent": 0, "repeats": 0}
         self.available: bool | None = None
         self.last_push: datetime | None = None
         self.last_error: str | None = None
@@ -352,6 +354,7 @@ class HeadunitBridge:
             return
         now = time.monotonic()
         self._gps_live, self._gps_live_at, self._gps_source_at = gps, now, now
+        self.gps_stats["teltonika_fixes"] += 1
         self._pending["gps"] = gps
         if self._flush_cancel is None:
             self._flush_cancel = async_call_later(self.hass, PUSH_COALESCE_S, self._flush)
@@ -383,6 +386,32 @@ class HeadunitBridge:
     async def _push_repeat(self, gps: dict[str, Any], base: float) -> None:
         if await self.async_push({"gps": gps}):
             self._last_gps = {**gps, "accuracyM": base}
+            self.gps_stats["repeats"] += 1
+
+    def gps_diagnostics(self) -> dict[str, Any]:
+        """Momentaufnahme für den Diagnose-Sensor."""
+        mono = time.monotonic()
+        live = self._gps_live is not None and mono - self._gps_live_at < GPS_STALE_S
+        if live:
+            source = "teltonika"
+        elif self._gps_entities():
+            source = "tracker"
+        else:
+            source = "none"
+        last = self._last_gps or {}
+        return {
+            "source": source,
+            "teltonika_direct": bool(self._opts.get(CONF_GPS_TELTONIKA)),
+            "repeat": bool(self._opts.get(CONF_GPS_REPEAT, True)),
+            "source_age_s": round(mono - self._gps_source_at, 1) if self._gps_source_at else None,
+            "last_sent_age_s": round(mono - self._last_gps_sent, 1) if self._last_gps_sent else None,
+            "lat": last.get("lat"),
+            "lng": last.get("lng"),
+            "accuracy_m": last.get("accuracyM"),
+            "satellites": last.get("satellites"),
+            "speed_ms": last.get("speedMs"),
+            **self.gps_stats,
+        }
 
     # --- Tasten und Lautstärke ----------------------------------------------
     async def async_press_key(self, key: str) -> bool:
@@ -419,6 +448,7 @@ class HeadunitBridge:
                     self._pending[key] = value
         if entity_id in self._gps_entities().values():
             self._gps_source_at = time.monotonic()
+            self.gps_stats["tracker_updates"] += 1
             if (gps := self._gps_value()) is not None:
                 self._pending["gps"] = gps
         nested_ids = {e for e, *_ in self._nested_map().values()}
@@ -503,6 +533,7 @@ class HeadunitBridge:
             if isinstance(patch.get("gps"), dict):
                 self._last_gps = patch["gps"]
                 self._last_gps_sent = time.monotonic()
+                self.gps_stats["sent"] += 1
         if ok and was is False:
             _LOGGER.info("LIVI wieder erreichbar")
             if not keepalive:

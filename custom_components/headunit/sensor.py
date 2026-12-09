@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from collections.abc import Callable
 from dataclasses import dataclass
-from datetime import datetime, timezone
+from datetime import timedelta, datetime, timezone
 from typing import Any
 
 from homeassistant.components.sensor import (
@@ -87,6 +87,9 @@ SENSORS: tuple[HealthDescription, ...] = (
 )
 
 
+SCAN_INTERVAL = timedelta(seconds=5)
+
+
 class UpdatesSensor(SensorEntity):
     """Wartung: ausstehende OS-Updates und letzte Prüfung (bleiben ohne Verbindung stehen)."""
 
@@ -130,12 +133,49 @@ class UpdatesSensor(SensorEntity):
         self.async_on_remove(self.bridge.add_listener(self.async_write_ha_state))
 
 
+class GpsSensor(SensorEntity):
+    """Diagnose: woher die Position kommt und wie oft sie an LIVI geht.
+
+    Wird alle 5 s abgefragt; die schnell wechselnden Attribute landen nicht im Recorder.
+    """
+
+    _attr_has_entity_name = True
+    _attr_should_poll = True
+    _attr_translation_key = "gps"
+    _attr_icon = "mdi:crosshairs-gps"
+    _attr_entity_category = EntityCategory.DIAGNOSTIC
+    _attr_device_class = SensorDeviceClass.ENUM
+    _attr_options = ["teltonika", "tracker", "none"]
+    _unrecorded_attributes = frozenset({
+        "source_age_s", "last_sent_age_s", "lat", "lng", "accuracy_m", "satellites",
+        "speed_ms", "teltonika_fixes", "tracker_updates", "sent", "repeats",
+    })
+
+    def __init__(self, bridge: HeadunitBridge, entry: HeadunitConfigEntry) -> None:
+        self.bridge = bridge
+        self._attr_unique_id = f"{entry.entry_id}_gps"
+        self._attr_device_info = device_info(bridge, entry)
+        self._diag: dict[str, Any] = {}
+
+    async def async_update(self) -> None:
+        self._diag = self.bridge.gps_diagnostics()
+
+    @property
+    def native_value(self) -> str | None:
+        return self._diag.get("source")
+
+    @property
+    def extra_state_attributes(self) -> dict[str, Any]:
+        return {k: v for k, v in self._diag.items() if k != "source"}
+
+
 async def async_setup_entry(
     hass: HomeAssistant,
     entry: HeadunitConfigEntry,
     async_add_entities: AddConfigEntryEntitiesCallback,
 ) -> None:
     bridge = entry.runtime_data
+    async_add_entities([GpsSensor(bridge, entry)], update_before_add=True)
     if bridge.agent_enabled:
         async_add_entities(HealthSensor(bridge, entry, d) for d in SENSORS)
         async_add_entities(UpdatesSensor(bridge, entry, k) for k in ("os_updates", "updates_checked"))

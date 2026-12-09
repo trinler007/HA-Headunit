@@ -571,3 +571,19 @@ async def test_options_general_doors_gps(hass, aioclient_mock):
     opts = entry.options
     assert opts["car_type"] == "diesel" and opts["door_fl"] == "binary_sensor.tuer"
     assert opts["gps_teltonika"] is True and opts["gps_repeat"] is False
+
+
+async def test_gps_diagnostic_sensor(hass, aioclient_mock):
+    from homeassistant.helpers.dispatcher import async_dispatcher_send
+    await _setup(hass, aioclient_mock, {"gps_teltonika": True})
+    async_dispatcher_send(hass, "teltonika_gps_fix", "router", {
+        "latitude": 47.7, "longitude": 10.3, "accuracy": 1.0, "fix_status": 1})
+    await _settle(hass)
+    ent = next(s.entity_id for s in hass.states.async_all("sensor") if s.attributes.get("icon") == "mdi:crosshairs-gps")
+    from homeassistant.setup import async_setup_component
+    assert await async_setup_component(hass, "homeassistant", {})
+    await hass.services.async_call("homeassistant", "update_entity", {"entity_id": ent}, blocking=True)
+    st = hass.states.get(ent)
+    assert st.state == "teltonika"
+    assert st.attributes["teltonika_fixes"] == 1 and st.attributes["sent"] >= 1
+    assert st.attributes["lat"] == 47.7 and st.attributes["teltonika_direct"] is True
