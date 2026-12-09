@@ -24,11 +24,13 @@
       "init": {
         "title": "Optionen",
         "menu_options": {
+          "general": "Allgemein",
           "vehicle": "Fahrzeugdaten",
+          "tires": "Reifendruck",
+          "doors": "Türen & Gurte",
+          "telltales": "Warnleuchten",
           "gps": "GPS",
           "camview": "Kameras (camview)",
-          "tires": "Reifendruck",
-          "telltales": "Warnleuchten",
           "agent": "Meldungen & Fahrzeugansicht"
         }
       },
@@ -50,13 +52,30 @@
           "ambientC": "Außentemperatur",
           "coolantC": "Kühlwassertemperatur",
           "batteryV": "Batteriespannung",
-          "rpm": "Drehzahl"
+          "rpm": "Drehzahl",
+          "turnSignal": "Blinker (Zustand none/left/right)",
+          "oilC": "Öltemperatur",
+          "transmissionC": "Getriebetemperatur",
+          "odometerTripKm": "Tageskilometer",
+          "consumptionLPer100Km": "Verbrauch (l/100 km)",
+          "consumptionAvgLPer100Km": "Durchschnittsverbrauch (l/100 km)",
+          "fuelRateLph": "Kraftstoffdurchfluss (l/h)",
+          "ambientLux": "Umgebungshelligkeit (lx)",
+          "dimmerPct": "Dimmer (%)",
+          "displayBrightness": "Displayhelligkeit",
+          "iatC": "Ansauglufttemperatur",
+          "icy": "Glättewarnung",
+          "boostKpa": "Ladedruck",
+          "baroKpa": "Luftdruck",
+          "throttlePct": "Gaspedal (%)"
         }
       },
       "gps": {
         "title": "GPS",
-        "description": "Position aus einem device_tracker (Attribute latitude/longitude). Die optionalen Sensoren überschreiben die Tracker-Attribute.",
+        "description": "Position direkt aus HA-Teltonika (jeder NMEA-Fix, ohne Entitäten und Recorder; benötigt HA-Teltonika ≥ 0.14 mit NMEA) oder aus einem device_tracker. Optionale Sensoren ersetzen Tracker-Attribute. Die Wiederholung hält Android Auto im Stand auf der Fahrzeugposition.",
         "data": {
+          "gps_teltonika": "Position direkt aus HA-Teltonika (NMEA)",
+          "gps_repeat": "Position sekündlich wiederholen",
           "gps_tracker": "Positions-Tracker",
           "gps_altitude": "Höhe",
           "gps_speed": "Geschwindigkeit (GPS)",
@@ -106,7 +125,13 @@
           "telltale_frontFog": "Nebelscheinwerfer",
           "telltale_rearFog": "Nebelschlussleuchte",
           "telltale_windscreenDefrost": "Frontscheibenheizung",
-          "telltale_rearDefrost": "Heckscheibenheizung"
+          "telltale_rearDefrost": "Heckscheibenheizung",
+          "telltale_brakeWear": "Bremsbelagverschleiß",
+          "telltale_sideAirbag": "Seitenairbag",
+          "telltale_passengerAirbagOff": "Beifahrerairbag aus",
+          "telltale_parkingLamps": "Parklicht",
+          "telltale_autoHighBeam": "Fernlichtassistent",
+          "telltale_choke": "Choke"
         }
       },
       "agent": {
@@ -119,6 +144,33 @@
           "view_path": "Dashboard der Fahrzeugansicht",
           "wol_mac": "MAC-Adresse für Wake-on-LAN (leer = vom Agent gelernt)",
           "wol_broadcast": "Broadcast-Adresse für Wake-on-LAN"
+        }
+      },
+      "general": {
+        "title": "Allgemein",
+        "description": "Feste Angaben zum Fahrzeug für LIVI und Android Auto (Kraftstoff für Reichweite/Tankstopps, Einheiten, Sprache).",
+        "data": {
+          "car_type": "Kraftstoff",
+          "units": "Einheiten",
+          "temperature_unit": "Temperatureinheit",
+          "language": "Sprache (z. B. de)"
+        }
+      },
+      "doors": {
+        "title": "Türen & Gurte",
+        "description": "Tür: an/offen = offen. Gurt: an = angelegt, aus = besetzter Sitz ohne Gurt. Nur verknüpfen, was vorhanden ist.",
+        "data": {
+          "door_fl": "Tür vorne links",
+          "door_fr": "Tür vorne rechts",
+          "door_rl": "Tür hinten links",
+          "door_rr": "Tür hinten rechts",
+          "door_hood": "Motorhaube",
+          "door_trunk": "Hecktür / Koffer",
+          "belt_fl": "Gurt Fahrer",
+          "belt_fr": "Gurt Beifahrer",
+          "belt_rl": "Gurt hinten links",
+          "belt_rc": "Gurt hinten Mitte",
+          "belt_rr": "Gurt hinten rechts"
         }
       }
     }
@@ -170,6 +222,39 @@
       },
       "check_updates": {
         "name": "Nach Updates suchen"
+      },
+      "key_playpause": {
+        "name": "Wiedergabe/Pause"
+      },
+      "key_next": {
+        "name": "Nächster Titel"
+      },
+      "key_prev": {
+        "name": "Vorheriger Titel"
+      },
+      "key_voiceassistant": {
+        "name": "Sprachassistent"
+      },
+      "key_acceptphone": {
+        "name": "Anruf annehmen"
+      },
+      "key_rejectphone": {
+        "name": "Anruf ablehnen"
+      },
+      "key_home": {
+        "name": "Startseite"
+      },
+      "key_back": {
+        "name": "Zurück"
+      },
+      "key_cyclesession": {
+        "name": "Telefon wechseln"
+      },
+      "volume_up": {
+        "name": "Lauter"
+      },
+      "volume_down": {
+        "name": "Leiser"
       }
     },
     "sensor": {
@@ -219,6 +304,11 @@
       },
       "update_headunit": {
         "name": "Headunit-Software"
+      }
+    },
+    "number": {
+      "volume": {
+        "name": "Lautstärke"
       }
     }
   },
@@ -317,6 +407,69 @@
           "name": "Headunit",
           "description": "Optional; sonst alle."
         }
+      }
+    },
+    "press_key": {
+      "name": "Taste drücken",
+      "description": "Taste an LIVI senden; mit Android Auto im Vordergrund geht sie ans Handy.",
+      "fields": {
+        "config_entry_id": {
+          "name": "Headunit",
+          "description": "Optional; sonst alle."
+        },
+        "key": {
+          "name": "Taste",
+          "description": "z. B. playPause, next, voiceAssistant"
+        }
+      }
+    },
+    "set_volume": {
+      "name": "Lautstärke setzen",
+      "description": "Absolut (level 0–1) oder relativ (step, z. B. 0.05 / -0.05).",
+      "fields": {
+        "config_entry_id": {
+          "name": "Headunit",
+          "description": "Optional; sonst alle."
+        },
+        "level": {
+          "name": "Pegel",
+          "description": "0–1"
+        },
+        "step": {
+          "name": "Schritt",
+          "description": "Änderung gegenüber dem letzten Wert"
+        }
+      }
+    }
+  },
+  "selector": {
+    "car_type": {
+      "options": {
+        "Diesel": "Diesel",
+        "DieselWinter": "Diesel (Winter)",
+        "Biodiesel": "Biodiesel",
+        "Gasoline": "Benzin",
+        "E85": "E85",
+        "LPG": "Autogas (LPG)",
+        "CNG": "Erdgas (CNG)",
+        "LNG": "LNG",
+        "Electric": "Elektro",
+        "Hydrogen": "Wasserstoff",
+        "HybridGasoline": "Hybrid Benzin",
+        "HybridDiesel": "Hybrid Diesel",
+        "Other": "Sonstiges"
+      }
+    },
+    "units": {
+      "options": {
+        "metric": "Metrisch",
+        "imperial": "Imperial"
+      }
+    },
+    "temperature_unit": {
+      "options": {
+        "c": "°C",
+        "f": "°F"
       }
     }
   }

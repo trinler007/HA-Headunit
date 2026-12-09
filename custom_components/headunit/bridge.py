@@ -17,6 +17,7 @@ from homeassistant.config_entries import ConfigEntry
 from homeassistant.const import ATTR_UNIT_OF_MEASUREMENT, CONF_HOST
 from homeassistant.core import CALLBACK_TYPE, Event, EventStateChangedData, HomeAssistant, callback
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
+from homeassistant.helpers.dispatcher import async_dispatcher_connect
 from homeassistant.helpers.storage import Store
 from homeassistant.helpers.event import (
     async_call_later,
@@ -25,6 +26,15 @@ from homeassistant.helpers.event import (
 )
 
 from .const import (
+    CONF_GPS_REPEAT,
+    CONF_GPS_TELTONIKA,
+    DEFAULT_GPS_ACCURACY_M,
+    GPS_REPEAT_S,
+    GPS_STALE_S,
+    KEYS,
+    SIGNAL_TELTONIKA_GPS,
+    STATIC_FIELDS,
+    VOLUME_STEP,
     CONF_AGENT_ENABLED,
     CONF_AGENT_PORT,
     CONF_AGENT_TOKEN,
@@ -65,7 +75,7 @@ from .const import (
     PUSH_COALESCE_S,
     SNAPSHOT_INTERVAL_S,
 )
-from .convert import convert, gps_patch, to_bool
+from .convert import convert, gps_patch, teltonika_gps, to_bool
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -82,6 +92,13 @@ class HeadunitBridge:
         self._unsubs: list[CALLBACK_TYPE] = []
         self._hide_cancel: CALLBACK_TYPE | None = None
         self._lock = asyncio.Lock()
+        # GPS: letzte Live-Position aus HA-Teltonika, zuletzt gesendete Position
+        self._gps_live: dict[str, Any] | None = None
+        self._gps_live_at = 0.0
+        self._gps_source_at = 0.0
+        self._last_gps: dict[str, Any] | None = None
+        self._last_gps_sent = 0.0
+        self._gps_jitter = False
         self.available: bool | None = None
         self.last_push: datetime | None = None
         self.last_error: str | None = None
@@ -204,6 +221,16 @@ class HeadunitBridge:
                 self.hass, self._snapshot_tick, timedelta(seconds=SNAPSHOT_INTERVAL_S)
             )
         )
+        if self._opts.get(CONF_GPS_TELTONIKA):
+            self._unsubs.append(
+                async_dispatcher_connect(self.hass, SIGNAL_TELTONIKA_GPS, self._on_teltonika_fix)
+            )
+        if self._opts.get(CONF_GPS_REPEAT, True):
+            self._unsubs.append(
+                async_track_time_interval(
+                    self.hass, self._gps_repeat_tick, timedelta(seconds=GPS_REPEAT_S)
+                )
+            )
         self.hass.async_create_task(self.async_push_snapshot())
 
     async def async_stop(self) -> None:
@@ -229,9 +256,16 @@ class HeadunitBridge:
         if state is None:
             return None
         kind = next(f.kind for f in FIELDS if f.key == key)
+        if kind == "ratio" and state.domain == "light":
+            # Licht/Dimmer: Helligkeit 0–255, aus = 0
+            if state.state == "off":
+                return 0.0
+            return convert(kind, str(state.attributes.get("brightness", 255)))
         return convert(kind, state.state, state.attributes.get(ATTR_UNIT_OF_MEASUREMENT))
 
     def _gps_value(self) -> dict[str, Any] | None:
+        if self._gps_live is not None and time.monotonic() - self._gps_live_at < GPS_STALE_S:
+            return dict(self._gps_live)
         ents = self._gps_entities()
         tracker = self.hass.states.get(ents.get(CONF_GPS_TRACKER, ""))
         if tracker is None:
@@ -261,6 +295,9 @@ class HeadunitBridge:
         if (gps := self._gps_value()) is not None:
             patch["gps"] = gps
         patch.update(self._nested_value())
+        for opt, field in STATIC_FIELDS:
+            if value := self._opts.get(opt):
+                patch[field] = value
         patch.update(self.overrides)
         return patch
 
@@ -302,6 +339,71 @@ class HeadunitBridge:
             await self.async_push(patch)
         self._notify()
 
+    # --- GPS: Live-Position und Wiederholung ----------------------------------
+    @callback
+    def _on_teltonika_fix(self, _entry_id: str, fix: dict[str, Any]) -> None:
+        """Jeder NMEA-Fix aus HA-Teltonika: sofort (gebündelt mit 200 ms) an LIVI."""
+        gps = teltonika_gps(fix, int(time.time() * 1000))
+        if gps is None:
+            return
+        now = time.monotonic()
+        self._gps_live, self._gps_live_at, self._gps_source_at = gps, now, now
+        self._pending["gps"] = gps
+        if self._flush_cancel is None:
+            self._flush_cancel = async_call_later(self.hass, PUSH_COALESCE_S, self._flush)
+
+    @callback
+    def _gps_repeat_tick(self, _now: datetime) -> None:
+        """Letzte Position wiederholen, solange die Quelle frisch ist.
+
+        LIVI reicht nur geänderte Positionen an Android Auto weiter; steht das Fahrzeug,
+        käme sonst nichts mehr an und das Handy wechselt auf sein eigenes GPS. Die
+        Genauigkeit wird daher minimal verändert, damit LIVI die Wiederholung weitergibt.
+        """
+        mono = time.monotonic()
+        if (
+            self._last_gps is None
+            or self.available is False
+            or mono - self._gps_source_at > GPS_STALE_S
+            or mono - self._last_gps_sent < GPS_REPEAT_S * 0.8
+            or "gps" in self._pending
+        ):
+            return
+        gps = dict(self._last_gps)
+        base = float(gps.get("accuracyM") or DEFAULT_GPS_ACCURACY_M)
+        self._gps_jitter = not self._gps_jitter
+        gps["accuracyM"] = round(base + (0.01 if self._gps_jitter else -0.01), 2)
+        self._last_gps_sent = mono       # nicht doppelt anstoßen, falls der Push dauert
+        self.hass.async_create_task(self._push_repeat(gps, base))
+
+    async def _push_repeat(self, gps: dict[str, Any], base: float) -> None:
+        if await self.async_push({"gps": gps}):
+            self._last_gps = {**gps, "accuracyM": base}
+
+    # --- Tasten und Lautstärke ----------------------------------------------
+    async def async_press_key(self, key: str) -> bool:
+        if key not in KEYS:
+            raise ValueError(f"Unbekannte Taste: {key}")
+        return await self.async_push({"key": key})
+
+    @property
+    def volume(self) -> float | None:
+        v = self.learned.get("volume")
+        return float(v) if isinstance(v, (int, float)) else None
+
+    async def async_set_volume(self, level: float) -> bool:
+        level = round(min(max(float(level), 0.0), 1.0), 2)
+        ok = await self.async_push({"volume": level})
+        if ok:
+            self._learn("volume", level)
+            self._notify()
+        return ok
+
+    async def async_volume_step(self, up: bool) -> bool:
+        """Lauter/leiser ausgehend vom zuletzt gesendeten Wert (LIVI meldet ihn nicht)."""
+        base = self.volume if self.volume is not None else 0.5
+        return await self.async_set_volume(base + (VOLUME_STEP if up else -VOLUME_STEP))
+
     # --- Ereignisse ---------------------------------------------------------
     @callback
     def _on_change(self, event: Event[EventStateChangedData]) -> None:
@@ -312,6 +414,7 @@ class HeadunitBridge:
                 if value is not None:
                     self._pending[key] = value
         if entity_id in self._gps_entities().values():
+            self._gps_source_at = time.monotonic()
             if (gps := self._gps_value()) is not None:
                 self._pending["gps"] = gps
         nested_ids = {e for e, *_ in self._nested_map().values()}
@@ -393,6 +496,9 @@ class HeadunitBridge:
         self.available = ok
         if ok:
             self.last_push = datetime.now().astimezone()
+            if isinstance(patch.get("gps"), dict):
+                self._last_gps = patch["gps"]
+                self._last_gps_sent = time.monotonic()
         if ok and was is False:
             _LOGGER.info("LIVI wieder erreichbar")
             if not keepalive:

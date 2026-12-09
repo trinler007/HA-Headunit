@@ -320,7 +320,8 @@ async def test_power_buttons_and_wake(hass, aioclient_mock, monkeypatch):
         "wol_broadcast": "192.168.107.255",
     })
     await _settle(hass)
-    buttons = [s.entity_id for s in hass.states.async_all("button")]
+    buttons = [s.entity_id for s in hass.states.async_all("button")
+               if s.attributes.get("icon") in ("mdi:power", "mdi:restart", "mdi:power-on", "mdi:update")]
     assert len(buttons) == 4
     shutdown = next(b for b in buttons if "herunter" in b or "shut" in b)
     wake = next(b for b in buttons if "wake" in b or "einschalten" in b)
@@ -460,3 +461,113 @@ async def test_snapshot_tick_polls_health_and_updates(hass, aioclient_mock):
     urls = {str(c[1]) for c in aioclient_mock.mock_calls}
     assert f"{AGENT}/health" in urls and f"{AGENT}/updates" in urls
     assert bridge.health is not None and bridge.updates is not None
+
+
+async def test_static_fields_and_new_fields(hass, aioclient_mock):
+    hass.states.async_set("sensor.blinker", "links")
+    hass.states.async_set("sensor.oel", "212", {"unit_of_measurement": "°F"})
+    hass.states.async_set("light.dimmer", "on", {"brightness": 128})
+    hass.states.async_set("binary_sensor.tuer_fahrer", "on")
+    hass.states.async_set("binary_sensor.gurt_fahrer", "off")
+    await _setup(hass, aioclient_mock, {
+        "car_type": "Diesel", "units": "metric", "language": "de",
+        "turnSignal": "sensor.blinker", "oilC": "sensor.oel",
+        "displayBrightness": "light.dimmer",
+        "door_fl": "binary_sensor.tuer_fahrer", "belt_fl": "binary_sensor.gurt_fahrer",
+        "telltale_choke": "binary_sensor.gurt_fahrer",
+    })
+    snap = _bodies(aioclient_mock)[0]
+    assert snap["carType"] == "Diesel" and snap["units"] == "metric" and snap["language"] == "de"
+    assert snap["turnSignal"] == "left"
+    assert snap["oilC"] == 100.0
+    assert snap["displayBrightness"] == round(128 / 255, 3)
+    assert snap["doors"] == {"frontLeft": True}
+    assert snap["seatBelts"] == {"frontLeft": False}
+    assert snap["telltales"]["choke"] is False
+
+    hass.states.async_set("sensor.blinker", "none")
+    hass.states.async_set("light.dimmer", "off")
+    await _settle(hass)
+    last = _bodies(aioclient_mock)[-1]
+    assert last["turnSignal"] == "none" and last["displayBrightness"] == 0.0
+
+
+async def test_keys_and_volume(hass, aioclient_mock):
+    await _setup(hass, aioclient_mock, {})
+    await hass.services.async_call(DOMAIN, "press_key", {"key": "voiceAssistant"}, blocking=True)
+    assert _bodies(aioclient_mock)[-1] == {"key": "voiceAssistant"}
+    with pytest.raises(Exception):
+        await hass.services.async_call(DOMAIN, "press_key", {"key": "selfDestruct"}, blocking=True)
+
+    play = next(s.entity_id for s in hass.states.async_all("button")
+                if s.attributes.get("icon") == "mdi:play-pause")
+    await hass.services.async_call("button", "press", {"entity_id": play}, blocking=True)
+    assert _bodies(aioclient_mock)[-1] == {"key": "playPause"}
+
+    vol = next(s.entity_id for s in hass.states.async_all("number"))
+    await hass.services.async_call("number", "set_value", {"entity_id": vol, "value": 40}, blocking=True)
+    assert _bodies(aioclient_mock)[-1] == {"volume": 0.4}
+    assert hass.states.get(vol).state == "40"
+    up = next(s.entity_id for s in hass.states.async_all("button")
+              if s.attributes.get("icon") == "mdi:volume-plus")
+    await hass.services.async_call("button", "press", {"entity_id": up}, blocking=True)
+    assert _bodies(aioclient_mock)[-1] == {"volume": 0.45}
+    await hass.services.async_call(DOMAIN, "set_volume", {"step": -0.15}, blocking=True)
+    assert _bodies(aioclient_mock)[-1] == {"volume": 0.3}
+
+
+async def test_teltonika_gps_signal_and_repeat(hass, aioclient_mock):
+    from homeassistant.helpers.dispatcher import async_dispatcher_send
+    from homeassistant.util import dt as dt_util
+    from datetime import timedelta
+
+    await _setup(hass, aioclient_mock, {"gps_teltonika": True, "gps_repeat": True})
+    n0 = len(_bodies(aioclient_mock))
+    async_dispatcher_send(hass, "teltonika_gps_fix", "router", {
+        "latitude": 47.72, "longitude": 10.31, "altitude": 700.0, "speed": 36.0,
+        "angle": 90.0, "accuracy": 0.9, "satellites": 11, "fix_status": 1,
+    })
+    await _settle(hass)
+    gps = _bodies(aioclient_mock)[-1]["gps"]
+    assert (gps["lat"], gps["lng"], gps["alt"]) == (47.72, 10.31, 700.0)
+    assert gps["speedMs"] == 10.0 and gps["heading"] == 90.0
+    assert gps["accuracyM"] == 4.5 and gps["satellites"] == 11 and "fixTs" in gps
+    assert len(_bodies(aioclient_mock)) == n0 + 1
+
+    # Stillstand: kein neuer Fix -> Position wird mit leicht veränderter Genauigkeit wiederholt
+    accs = []
+    for i in range(1, 4):
+        async_fire_time_changed(hass, dt_util.utcnow() + timedelta(seconds=1.1 * i))
+        await hass.async_block_till_done()
+        await asyncio.sleep(0.9)
+        await hass.async_block_till_done()
+        last = _bodies(aioclient_mock)[-1]
+        accs.append(last["gps"]["accuracyM"])
+        assert last["gps"]["lat"] == 47.72
+    # erster Takt kann noch in die Sperrzeit nach dem echten Fix fallen
+    assert {4.51, 4.49} <= set(accs) and all(abs(a - 4.5) <= 0.011 for a in accs)
+
+    # Ungültiger Fix wird ignoriert
+    n = len(_bodies(aioclient_mock))
+    async_dispatcher_send(hass, "teltonika_gps_fix", "router", {"latitude": 0, "longitude": 0, "fix_status": 0})
+    await _settle(hass)
+    assert all("gps" not in b or b["gps"]["lat"] == 47.72 for b in _bodies(aioclient_mock)[n:])
+
+
+async def test_options_general_doors_gps(hass, aioclient_mock):
+    entry = await _setup(hass, aioclient_mock, {})
+    for step, data in (
+        ("general", {"car_type": "Diesel", "units": "metric", "temperature_unit": "c", "language": "de"}),
+        ("doors", {"door_fl": "binary_sensor.tuer"}),
+        ("gps", {"gps_teltonika": True, "gps_repeat": False}),
+    ):
+        result = await hass.config_entries.options.async_init(entry.entry_id)
+        assert result["type"] is FlowResultType.MENU and step in result["menu_options"]
+        result = await hass.config_entries.options.async_configure(result["flow_id"], {"next_step_id": step})
+        assert result["type"] is FlowResultType.FORM
+        result = await hass.config_entries.options.async_configure(result["flow_id"], data)
+        assert result["type"] is FlowResultType.CREATE_ENTRY
+        await hass.async_block_till_done()
+    opts = entry.options
+    assert opts["car_type"] == "Diesel" and opts["door_fl"] == "binary_sensor.tuer"
+    assert opts["gps_teltonika"] is True and opts["gps_repeat"] is False

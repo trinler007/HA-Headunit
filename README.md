@@ -7,10 +7,15 @@ Home-Assistant-Integration für eine Linux-Headunit mit [LIVI](https://github.co
 - Ereignisgesteuert: Änderungen der zugeordneten Entitäten gehen sofort an LIVI, innerhalb von 200 ms zu einem Push gebündelt
 - Alle 30 s der vollständige Stand – hält LIVI nach einem Neustart aktuell und prüft die Erreichbarkeit
 - Einheiten werden umgerechnet (km/h, m/s, mph, kn; °F, K; m, mi; mV)
-- Zuordnung in der Oberfläche: Geschwindigkeit, Rückwärtsgang, Gang, Feststellbremse, Licht, Fernlicht, Warnblinker, Nachtmodus, Tank, Reichweite, Kilometerstand, Außen-/Kühlwassertemperatur, Batteriespannung, Drehzahl
+- Zuordnung in der Oberfläche: Geschwindigkeit, Rückwärtsgang, Gang, Feststellbremse, Licht, Fernlicht, Warnblinker, Blinker, Nachtmodus, Tank, Reichweite, Kilometer-/Tageskilometerstand, Außen-/Kühlwasser-/Öl-/Getriebe-/Ansauglufttemperatur, Batteriespannung, Drehzahl, Verbrauch (aktuell/Durchschnitt, l/h), Ladedruck, Luftdruck, Gaspedal, Glättewarnung, Umgebungshelligkeit, Dimmer, Displayhelligkeit (auch aus einer Licht-Entität). Alles optional – nur verknüpfen, was es gibt
+- **Allgemein**: Kraftstoff (`carType`, z. B. Diesel – Android Auto nutzt ihn für Tankstopps), Einheiten, Temperatureinheit, Sprache
+- **Türen & Gurte** (je Tür/Haube/Heck offen, je Sitz angelegt) für LIVIs Fahrzeugansicht
 - **Reifendruck** je Rad (bar/psi/kPa) als Fahrzeugsensor an Android Auto (LIVI selbst zeigt keine Druckwerte an) und als **Warnleuchte** im LIVI-Dashboard – aus eigener Entität oder aus Mindest-/Höchstdruck
-- **Warnleuchten** im LIVI-Dashboard (Motor, Öldruck, Kühlwasser, Ladekontrolle, Bremse, ABS, ESP, Vorglühen, Gurt, Airbag, Licht, Nebel, Scheibenheizung) aus beliebigen Entitäten
-- GPS aus einem `device_tracker` (z. B. HA-Teltonika), optional Höhe, Geschwindigkeit, Kurs, Genauigkeit aus eigenen Sensoren
+- **Warnleuchten** im LIVI-Dashboard (Motor, Öldruck, Kühlwasser, Ladekontrolle, Bremse, Bremsbelag, ABS, ESP, Vorglühen, Choke, Gurt, Airbag, Seitenairbag, Beifahrerairbag aus, Stand-/Parklicht, Fernlichtassistent, Nebel, Scheibenheizung) aus beliebigen Entitäten
+- **GPS direkt aus HA-Teltonika** (ab 0.14, NMEA): jeder Fix kommt per internem Signal ohne Umweg über Entitäten und Recorder an (Breite, Länge, Höhe, Geschwindigkeit, Kurs, Satelliten, Genauigkeit ≈ HDOP × 5 m). Alternativ aus einem `device_tracker`, optional Höhe, Geschwindigkeit, Kurs, Genauigkeit aus eigenen Sensoren
+- **GPS-Wiederholung** (Standard an): LIVI gibt nur geänderte Positionen an Android Auto weiter. Steht das Fahrzeug, wechselt das Handy sonst auf sein eigenes GPS und die Position springt. Die Integration wiederholt die letzte Position daher sekündlich mit minimal veränderter Genauigkeit (±0,01 m), solange die Quelle frisch ist (≤ 10 s)
+- **Tasten**: Wiedergabe/Pause, Weiter, Zurück, Sprachassistent, Anruf annehmen/ablehnen, Startseite, Zurück, Telefon wechseln als Button-Entitäten; alle LIVI-Tasten über `headunit.press_key`. Mit Android Auto im Vordergrund gehen sie ans Handy
+- **Lautstärke**: Regler (0–100 %), Tasten „Lauter“/„Leiser“ (5 %) und `headunit.set_volume` (`level` 0–1 oder `step`). LIVI meldet Änderungen am Gerät nicht zurück; Grundlage ist der zuletzt aus HA gesetzte Wert
 - Rückwärtsgang (Entität oder Schalter) wählt das camview-Layout; mit camview als virtueller Kamera holt LIVI das Bild selbst nach vorn (`autoSwitchOnReverse`)
 - Schalter zum Übersteuern: **Rückwärtsgang** und **Nachtmodus** – Ein erzwingt den Wert (z. B. zum Simulieren oder per Taster als Übergangslösung), Aus gibt wieder die zugeordnete Entität frei
 - **Meldungen** (`headunit.notify`, Stufe info/warning/critical) mittig über LIVI – auch über Android Auto; benötigt den Agent auf der Headunit (nx01-agent)
@@ -20,7 +25,7 @@ Home-Assistant-Integration für eine Linux-Headunit mit [LIVI](https://github.co
 - **Gesundheit der Headunit** (über den Agent, alle 30 s): CPU-Auslastung, CPU-Temperatur, Last, Arbeitsspeicher, Datenträger (belegt/frei), letzter Start, SSD-Temperatur, -Verschleiß und -Betriebsstunden (SMART); Problem-Sensoren „Dienste“ (LIVI, camview, Sendspin, Agent … laufen?) und „SSD-Zustand“
 - **Wartung**: Update-Entitäten „Betriebssystem“ (Debian-Pakete), „LIVI“ und „Headunit-Software“ mit Installieren-Knopf, Sensor „Ausstehende OS-Updates“, „Neustart erforderlich“, Taste „Nach Updates suchen“. Die Headunit prüft selbst alle 6 h (`nx01-update-check.timer`); der letzte Stand bleibt sichtbar, wenn sie aus ist
 - Diagnose: `LIVI erreichbar`, `camview erreichbar`, `Agent erreichbar`
-- Aktionen: `headunit.push_telemetry`, `headunit.camera_show`, `headunit.camera_hide`, `headunit.notify`, `headunit.view_show`, `headunit.view_hide`
+- Aktionen: `headunit.push_telemetry`, `headunit.press_key`, `headunit.set_volume`, `headunit.camera_show`, `headunit.camera_hide`, `headunit.notify`, `headunit.view_show`, `headunit.view_hide`
 
 ## Installation
 
@@ -66,6 +71,15 @@ data:
 action: switch.toggle
 target:
   entity_id: switch.headunit_kamera_rangieren
+
+# ESP32-Tasterleiste: Sprachassistent bzw. leiser
+action: headunit.press_key
+data:
+  key: voiceAssistant
+---
+action: headunit.set_volume
+data:
+  step: -0.05
 
 # Headunit einschalten bzw. herunterfahren
 action: button.press

@@ -1,4 +1,4 @@
-"""Tasten: Headunit herunterfahren, neu starten, per Wake-on-LAN einschalten."""
+"""Tasten: Bedientasten an LIVI/Android Auto, Lautstärke, Herunterfahren, Neustart, WOL."""
 
 from __future__ import annotations
 
@@ -9,6 +9,7 @@ from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 
 from . import HeadunitConfigEntry
 from .bridge import HeadunitBridge
+from .const import KEY_BUTTONS
 from .entity import device_info
 
 
@@ -18,16 +19,19 @@ async def async_setup_entry(
     async_add_entities: AddConfigEntryEntitiesCallback,
 ) -> None:
     bridge = entry.runtime_data
-    if not bridge.agent_enabled:
-        return
-    async_add_entities(
-        [
+    entities: list[ButtonEntity] = [KeyButton(bridge, entry, key, icon) for key, icon in KEY_BUTTONS]
+    entities += [
+        VolumeButton(bridge, entry, True),
+        VolumeButton(bridge, entry, False),
+    ]
+    if bridge.agent_enabled:
+        entities += [
             PowerButton(bridge, entry, "poweroff", "shutdown", "mdi:power"),
             PowerButton(bridge, entry, "reboot", "reboot", "mdi:restart", ButtonDeviceClass.RESTART),
             WakeButton(bridge, entry),
             CheckUpdatesButton(bridge, entry),
         ]
-    )
+    async_add_entities(entities)
 
 
 class _Base(ButtonEntity):
@@ -105,3 +109,38 @@ class CheckUpdatesButton(_Base):
             await self.bridge.async_update_run("check")
         except ValueError as err:
             raise HomeAssistantError(str(err)) from err
+
+
+class KeyButton(_Base):
+    """Bedientaste (Telemetriefeld "key"); mit Android Auto im Vordergrund geht sie ans Handy."""
+
+    def __init__(self, bridge: HeadunitBridge, entry: HeadunitConfigEntry, key: str, icon: str) -> None:
+        super().__init__(bridge, entry, f"key_{key.lower()}", icon)
+        self.key = key
+
+    @property
+    def available(self) -> bool:
+        return self.bridge.available is not False
+
+    async def async_press(self) -> None:
+        if not await self.bridge.async_press_key(self.key):
+            raise HomeAssistantError(f"LIVI nicht erreichbar: {self.bridge.last_error}")
+
+
+class VolumeButton(_Base):
+    """Lautstärke in 5-%-Schritten, ausgehend vom zuletzt gesetzten Wert."""
+
+    def __init__(self, bridge: HeadunitBridge, entry: HeadunitConfigEntry, up: bool) -> None:
+        super().__init__(
+            bridge, entry, "volume_up" if up else "volume_down",
+            "mdi:volume-plus" if up else "mdi:volume-minus",
+        )
+        self.up = up
+
+    @property
+    def available(self) -> bool:
+        return self.bridge.available is not False
+
+    async def async_press(self) -> None:
+        if not await self.bridge.async_volume_step(self.up):
+            raise HomeAssistantError(f"LIVI nicht erreichbar: {self.bridge.last_error}")

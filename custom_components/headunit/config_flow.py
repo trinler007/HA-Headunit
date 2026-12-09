@@ -31,6 +31,15 @@ from .const import (
     CONF_CAMVIEW_ENABLED,
     CONF_CAMVIEW_PORT,
     CONF_CAMVIEW_TOKEN,
+    BELTS,
+    CAR_TYPES,
+    CONF_CAR_TYPE,
+    CONF_GPS_REPEAT,
+    CONF_GPS_TELTONIKA,
+    CONF_LANGUAGE,
+    CONF_TEMP_UNIT,
+    CONF_UNITS,
+    DOORS,
     CONF_GPS_ACCURACY,
     CONF_GPS_ALTITUDE,
     CONF_GPS_HEADING,
@@ -121,7 +130,7 @@ class HeadunitOptionsFlow(OptionsFlow):
         self._opts: dict[str, Any] = {}
 
     async def async_step_init(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
-        return self.async_show_menu(step_id="init", menu_options=["vehicle", "tires", "telltales", "gps", "camview", "agent"])
+        return self.async_show_menu(step_id="init", menu_options=["general", "vehicle", "tires", "doors", "telltales", "gps", "camview", "agent"])
 
     def _current(self) -> dict[str, Any]:
         return {**self.config_entry.options, **self._opts}
@@ -175,13 +184,54 @@ class HeadunitOptionsFlow(OptionsFlow):
             data_schema=self.add_suggested_values_to_schema(schema, self._current()),
         )
 
-    async def async_step_gps(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
-        keys = [CONF_GPS_TRACKER, CONF_GPS_ALTITUDE, CONF_GPS_SPEED, CONF_GPS_HEADING, CONF_GPS_ACCURACY]
+    async def async_step_general(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
+        keys = [CONF_CAR_TYPE, CONF_UNITS, CONF_TEMP_UNIT, CONF_LANGUAGE]
         if user_input is not None:
             return self._save(user_input, keys)
+
+        def pick(options: list[str] | tuple[str, ...], key: str) -> selector.SelectSelector:
+            return selector.SelectSelector(
+                selector.SelectSelectorConfig(
+                    options=list(options), translation_key=key,
+                    mode=selector.SelectSelectorMode.DROPDOWN,
+                )
+            )
+
+        schema = vol.Schema(
+            {
+                vol.Optional(CONF_CAR_TYPE): pick(CAR_TYPES, CONF_CAR_TYPE),
+                vol.Optional(CONF_UNITS): pick(["metric", "imperial"], CONF_UNITS),
+                vol.Optional(CONF_TEMP_UNIT): pick(["c", "f"], CONF_TEMP_UNIT),
+                vol.Optional(CONF_LANGUAGE): str,
+            }
+        )
+        return self.async_show_form(
+            step_id="general",
+            data_schema=self.add_suggested_values_to_schema(schema, self._current()),
+        )
+
+    async def async_step_doors(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
+        keys = [d[0] for d in DOORS + BELTS]
+        if user_input is not None:
+            return self._save(user_input, keys)
+        ent = _entity(("binary_sensor", "input_boolean", "switch", "cover"))
+        schema = vol.Schema({vol.Optional(k): ent for k in keys})
+        return self.async_show_form(
+            step_id="doors",
+            data_schema=self.add_suggested_values_to_schema(schema, self._current()),
+        )
+
+    async def async_step_gps(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
+        keys = [CONF_GPS_TELTONIKA, CONF_GPS_REPEAT, CONF_GPS_TRACKER, CONF_GPS_ALTITUDE,
+                CONF_GPS_SPEED, CONF_GPS_HEADING, CONF_GPS_ACCURACY]
+        if user_input is not None:
+            return self._save(user_input, keys)
+        cur = self._current()
         sensor = _entity(("sensor", "input_number"))
         schema = vol.Schema(
             {
+                vol.Required(CONF_GPS_TELTONIKA, default=cur.get(CONF_GPS_TELTONIKA, False)): bool,
+                vol.Required(CONF_GPS_REPEAT, default=cur.get(CONF_GPS_REPEAT, True)): bool,
                 vol.Optional(CONF_GPS_TRACKER): _entity(("device_tracker",)),
                 vol.Optional(CONF_GPS_ALTITUDE): sensor,
                 vol.Optional(CONF_GPS_SPEED): sensor,

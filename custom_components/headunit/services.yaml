@@ -84,3 +84,76 @@ view_hide:
       selector:
         config_entry:
           integration: headunit
+
+press_key:
+  fields:
+    config_entry_id:
+      selector:
+        config_entry:
+          integration: headunit
+    key:
+      required: true
+      example: playPause
+      selector:
+        select:
+          options:
+            - "up"
+            - "down"
+            - "left"
+            - "right"
+            - "selectUp"
+            - "selectDown"
+            - "back"
+            - "knobLeft"
+            - "knobRight"
+            - "knobUp"
+            - "knobDown"
+            - "home"
+            - "cycleSession"
+            - "clusterLayout"
+            - "clusterContent"
+            - "zoomIn"
+            - "zoomOut"
+            - "playPause"
+            - "play"
+            - "pause"
+            - "next"
+            - "prev"
+            - "acceptPhone"
+            - "rejectPhone"
+            - "phoneKey0"
+            - "phoneKey1"
+            - "phoneKey2"
+            - "phoneKey3"
+            - "phoneKey4"
+            - "phoneKey5"
+            - "phoneKey6"
+            - "phoneKey7"
+            - "phoneKey8"
+            - "phoneKey9"
+            - "phoneKeyStar"
+            - "phoneKeyHash"
+            - "phoneKeyHookSwitch"
+            - "voiceAssistant"
+            - "voiceAssistantRelease"
+
+set_volume:
+  fields:
+    config_entry_id:
+      selector:
+        config_entry:
+          integration: headunit
+    level:
+      example: 0.4
+      selector:
+        number:
+          min: 0
+          max: 1
+          step: 0.01
+    step:
+      example: 0.05
+      selector:
+        number:
+          min: -1
+          max: 1
+          step: 0.01

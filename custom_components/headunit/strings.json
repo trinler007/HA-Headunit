@@ -24,11 +24,13 @@
       "init": {
         "title": "Options",
         "menu_options": {
+          "general": "General",
           "vehicle": "Vehicle data",
+          "tires": "Tyre pressure",
+          "doors": "Doors & seat belts",
+          "telltales": "Warning lamps",
           "gps": "GPS",
           "camview": "Cameras (camview)",
-          "tires": "Tyre pressure",
-          "telltales": "Warning lamps",
           "agent": "Notifications & vehicle view"
         }
       },
@@ -50,13 +52,30 @@
           "ambientC": "Outside temperature",
           "coolantC": "Coolant temperature",
           "batteryV": "Battery voltage",
-          "rpm": "Engine speed"
+          "rpm": "Engine speed",
+          "turnSignal": "Turn signal (state none/left/right)",
+          "oilC": "Oil temperature",
+          "transmissionC": "Transmission temperature",
+          "odometerTripKm": "Trip distance",
+          "consumptionLPer100Km": "Consumption (l/100 km)",
+          "consumptionAvgLPer100Km": "Average consumption (l/100 km)",
+          "fuelRateLph": "Fuel rate (l/h)",
+          "ambientLux": "Ambient light (lx)",
+          "dimmerPct": "Dimmer (%)",
+          "displayBrightness": "Display brightness",
+          "iatC": "Intake air temperature",
+          "icy": "Ice warning",
+          "boostKpa": "Boost pressure",
+          "baroKpa": "Barometric pressure",
+          "throttlePct": "Throttle (%)"
         }
       },
       "gps": {
         "title": "GPS",
-        "description": "Position from a device_tracker (latitude/longitude attributes). Optional sensors override tracker attributes.",
+        "description": "Position directly from HA-Teltonika (each NMEA fix, no entities or recorder; requires HA-Teltonika ≥ 0.14 with NMEA) or from a device_tracker. Optional sensors override tracker attributes. Repeating keeps Android Auto on the vehicle position while standing still.",
         "data": {
+          "gps_teltonika": "Position directly from HA-Teltonika (NMEA)",
+          "gps_repeat": "Repeat position every second",
           "gps_tracker": "Position tracker",
           "gps_altitude": "Altitude",
           "gps_speed": "Speed (GPS)",
@@ -106,7 +125,13 @@
           "telltale_frontFog": "Front fog lights",
           "telltale_rearFog": "Rear fog light",
           "telltale_windscreenDefrost": "Windscreen heating",
-          "telltale_rearDefrost": "Rear window heating"
+          "telltale_rearDefrost": "Rear window heating",
+          "telltale_brakeWear": "Brake wear",
+          "telltale_sideAirbag": "Side airbag",
+          "telltale_passengerAirbagOff": "Passenger airbag off",
+          "telltale_parkingLamps": "Parking lamps",
+          "telltale_autoHighBeam": "Auto high beam",
+          "telltale_choke": "Choke"
         }
       },
       "agent": {
@@ -119,6 +144,33 @@
           "view_path": "Vehicle view dashboard",
           "wol_mac": "MAC address for Wake-on-LAN (empty = learned from agent)",
           "wol_broadcast": "Wake-on-LAN broadcast address"
+        }
+      },
+      "general": {
+        "title": "General",
+        "description": "Fixed details about the vehicle for LIVI and Android Auto (fuel type for range/charging stop hints, units, language).",
+        "data": {
+          "car_type": "Fuel type",
+          "units": "Units",
+          "temperature_unit": "Temperature unit",
+          "language": "Language (e.g. de)"
+        }
+      },
+      "doors": {
+        "title": "Doors & seat belts",
+        "description": "Door: on/open = open. Seat belt: on = buckled, off = occupied seat without belt. Only link what exists.",
+        "data": {
+          "door_fl": "Door front left",
+          "door_fr": "Door front right",
+          "door_rl": "Door rear left",
+          "door_rr": "Door rear right",
+          "door_hood": "Bonnet",
+          "door_trunk": "Rear door / box",
+          "belt_fl": "Belt driver",
+          "belt_fr": "Belt passenger",
+          "belt_rl": "Belt rear left",
+          "belt_rc": "Belt rear centre",
+          "belt_rr": "Belt rear right"
         }
       }
     }
@@ -170,6 +222,39 @@
       },
       "check_updates": {
         "name": "Check for updates"
+      },
+      "key_playpause": {
+        "name": "Play/pause"
+      },
+      "key_next": {
+        "name": "Next track"
+      },
+      "key_prev": {
+        "name": "Previous track"
+      },
+      "key_voiceassistant": {
+        "name": "Voice assistant"
+      },
+      "key_acceptphone": {
+        "name": "Accept call"
+      },
+      "key_rejectphone": {
+        "name": "Reject call"
+      },
+      "key_home": {
+        "name": "Home"
+      },
+      "key_back": {
+        "name": "Back"
+      },
+      "key_cyclesession": {
+        "name": "Switch phone"
+      },
+      "volume_up": {
+        "name": "Volume up"
+      },
+      "volume_down": {
+        "name": "Volume down"
       }
     },
     "sensor": {
@@ -219,6 +304,11 @@
       },
       "update_headunit": {
         "name": "Headunit software"
+      }
+    },
+    "number": {
+      "volume": {
+        "name": "Volume"
       }
     }
   },
@@ -317,6 +407,69 @@
           "name": "Headunit",
           "description": "Optional; otherwise all."
         }
+      }
+    },
+    "press_key": {
+      "name": "Press key",
+      "description": "Send a key to LIVI; with Android Auto in front it goes to the phone.",
+      "fields": {
+        "config_entry_id": {
+          "name": "Headunit",
+          "description": "Optional; otherwise all."
+        },
+        "key": {
+          "name": "Key",
+          "description": "e.g. playPause, next, voiceAssistant"
+        }
+      }
+    },
+    "set_volume": {
+      "name": "Set volume",
+      "description": "Absolute (level 0–1) or relative (step, e.g. 0.05 / -0.05).",
+      "fields": {
+        "config_entry_id": {
+          "name": "Headunit",
+          "description": "Optional; otherwise all."
+        },
+        "level": {
+          "name": "Level",
+          "description": "0–1"
+        },
+        "step": {
+          "name": "Step",
+          "description": "Change relative to the last value"
+        }
+      }
+    }
+  },
+  "selector": {
+    "car_type": {
+      "options": {
+        "Diesel": "Diesel",
+        "DieselWinter": "Diesel (winter)",
+        "Biodiesel": "Biodiesel",
+        "Gasoline": "Petrol",
+        "E85": "E85",
+        "LPG": "LPG",
+        "CNG": "CNG",
+        "LNG": "LNG",
+        "Electric": "Electric",
+        "Hydrogen": "Hydrogen",
+        "HybridGasoline": "Hybrid petrol",
+        "HybridDiesel": "Hybrid diesel",
+        "Other": "Other"
+      }
+    },
+    "units": {
+      "options": {
+        "metric": "Metric",
+        "imperial": "Imperial"
+      }
+    },
+    "temperature_unit": {
+      "options": {
+        "c": "°C",
+        "f": "°F"
       }
     }
   }

@@ -35,6 +35,53 @@ CONF_GPS_ALTITUDE: Final = "gps_altitude"
 CONF_GPS_SPEED: Final = "gps_speed"
 CONF_GPS_HEADING: Final = "gps_heading"
 CONF_GPS_ACCURACY: Final = "gps_accuracy"
+# Position direkt aus HA-Teltonika (Dispatcher-Signal je NMEA-Fix, ohne Entitäten/Recorder)
+CONF_GPS_TELTONIKA: Final = "gps_teltonika"
+SIGNAL_TELTONIKA_GPS: Final = "teltonika_gps_fix"
+# Letzte Position im Sekundentakt wiederholen: LIVI gibt nur geänderte Positionen an
+# Android Auto weiter; ohne Wiederholung hält das Handy die Fahrzeugposition im Stand
+# für veraltet und springt auf sein eigenes GPS
+CONF_GPS_REPEAT: Final = "gps_repeat"
+GPS_REPEAT_S: Final = 1.0
+GPS_STALE_S: Final = 10.0
+HDOP_TO_M: Final = 5.0          # grobe Umrechnung HDOP -> Genauigkeit in Metern
+DEFAULT_GPS_ACCURACY_M: Final = 10.0
+
+# Feste Angaben zum Fahrzeug (Optionen "Allgemein")
+CONF_CAR_TYPE: Final = "car_type"
+CONF_UNITS: Final = "units"
+CONF_TEMP_UNIT: Final = "temperature_unit"
+CONF_LANGUAGE: Final = "language"
+CAR_TYPES: Final = (
+    "Diesel", "DieselWinter", "Biodiesel", "Gasoline", "E85", "LPG", "CNG", "LNG",
+    "Electric", "Hydrogen", "HybridGasoline", "HybridDiesel", "Other",
+)
+STATIC_FIELDS: Final = (
+    (CONF_CAR_TYPE, "carType"),
+    (CONF_UNITS, "units"),
+    (CONF_TEMP_UNIT, "temperatureUnit"),
+    (CONF_LANGUAGE, "language"),
+)
+
+# Tasten (Telemetriefeld "key"): bei Android Auto im Vordergrund gehen sie ans Handy
+KEYS: Final = (
+    "up", "down", "left", "right", "selectUp", "selectDown", "back",
+    "knobLeft", "knobRight", "knobUp", "knobDown", "home", "cycleSession",
+    "clusterLayout", "clusterContent", "zoomIn", "zoomOut",
+    "playPause", "play", "pause", "next", "prev",
+    "acceptPhone", "rejectPhone",
+    "phoneKey0", "phoneKey1", "phoneKey2", "phoneKey3", "phoneKey4", "phoneKey5",
+    "phoneKey6", "phoneKey7", "phoneKey8", "phoneKey9", "phoneKeyStar", "phoneKeyHash",
+    "phoneKeyHookSwitch", "voiceAssistant", "voiceAssistantRelease",
+)
+# Tasten, die als Button-Entitäten angelegt werden (Rest über headunit.press_key)
+KEY_BUTTONS: Final = (
+    ("playPause", "mdi:play-pause"), ("next", "mdi:skip-next"), ("prev", "mdi:skip-previous"),
+    ("voiceAssistant", "mdi:microphone"), ("acceptPhone", "mdi:phone"),
+    ("rejectPhone", "mdi:phone-hangup"), ("home", "mdi:home"), ("back", "mdi:arrow-left"),
+    ("cycleSession", "mdi:cellphone-arrow-down"),
+)
+VOLUME_STEP: Final = 0.05
 
 DEFAULT_TELEMETRY_PORT: Final = 4000
 DEFAULT_CAMVIEW_PORT: Final = 8088
@@ -75,6 +122,21 @@ FIELDS: Final[tuple[Field, ...]] = (
     Field("coolantC", "temp", ("sensor", "input_number")),
     Field("batteryV", "voltage", ("sensor", "input_number")),
     Field("rpm", "number", ("sensor", "input_number")),
+    Field("turnSignal", "turn", ("sensor", "select", "input_select")),
+    Field("oilC", "temp", ("sensor", "input_number")),
+    Field("transmissionC", "temp", ("sensor", "input_number")),
+    Field("odometerTripKm", "distance", ("sensor", "input_number")),
+    Field("consumptionLPer100Km", "number", ("sensor", "input_number")),
+    Field("consumptionAvgLPer100Km", "number", ("sensor", "input_number")),
+    Field("fuelRateLph", "number", ("sensor", "input_number")),
+    Field("ambientLux", "number", ("sensor", "input_number")),
+    Field("dimmerPct", "pct", ("sensor", "input_number", "number")),
+    Field("displayBrightness", "ratio", ("sensor", "input_number", "number", "light")),
+    Field("iatC", "temp", ("sensor", "input_number")),
+    Field("icy", "bool", ("binary_sensor", "input_boolean")),
+    Field("boostKpa", "pressure", ("sensor", "input_number")),
+    Field("baroKpa", "pressure", ("sensor", "input_number")),
+    Field("throttlePct", "pct", ("sensor", "input_number")),
 )
 
 GPS_KEYS: Final = (
@@ -99,11 +161,28 @@ CONF_TIRE_MAX: Final = "tire_max_bar"
 
 # Warnleuchten im LIVI-Dashboard (telltales) – Auswahl, die in einem Lkw/Wohnmobil sinnvoll ist
 TELLTALES: Final = (
-    "engine", "oilPressure", "coolant", "charging", "brake", "abs", "esc",
-    "preheat", "seatBelt", "airbag", "position", "frontFog", "rearFog",
-    "windscreenDefrost", "rearDefrost",
+    "engine", "oilPressure", "coolant", "charging", "brake", "brakeWear", "abs", "esc",
+    "preheat", "seatBelt", "airbag", "sideAirbag", "passengerAirbagOff", "position",
+    "parkingLamps", "frontFog", "rearFog", "autoHighBeam", "windscreenDefrost",
+    "rearDefrost", "choke",
 )
-NESTED: Final = TIRES + tuple(
+# Türen und Gurte: (Option, LIVI-Block, LIVI-Feld, Art)
+DOORS: Final = (
+    ("door_fl", "doors", "frontLeft", "bool"),
+    ("door_fr", "doors", "frontRight", "bool"),
+    ("door_rl", "doors", "rearLeft", "bool"),
+    ("door_rr", "doors", "rearRight", "bool"),
+    ("door_hood", "doors", "hood", "bool"),
+    ("door_trunk", "doors", "trunk", "bool"),
+)
+BELTS: Final = (
+    ("belt_fl", "seatBelts", "frontLeft", "bool"),
+    ("belt_fr", "seatBelts", "frontRight", "bool"),
+    ("belt_rl", "seatBelts", "rearLeft", "bool"),
+    ("belt_rc", "seatBelts", "rearCenter", "bool"),
+    ("belt_rr", "seatBelts", "rearRight", "bool"),
+)
+NESTED: Final = TIRES + DOORS + BELTS + tuple(
     (f"telltale_{t}", "telltales", t, "bool") for t in TELLTALES
 )
 
@@ -113,3 +192,5 @@ SERVICE_CAMERA_HIDE: Final = "camera_hide"
 SERVICE_NOTIFY: Final = "notify"
 SERVICE_VIEW_SHOW: Final = "view_show"
 SERVICE_VIEW_HIDE: Final = "view_hide"
+SERVICE_PRESS_KEY: Final = "press_key"
+SERVICE_SET_VOLUME: Final = "set_volume"

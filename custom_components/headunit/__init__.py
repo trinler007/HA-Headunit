@@ -14,6 +14,9 @@ from homeassistant.helpers.typing import ConfigType
 from .bridge import HeadunitBridge
 from .const import (
     DOMAIN,
+    KEYS,
+    SERVICE_PRESS_KEY,
+    SERVICE_SET_VOLUME,
     SERVICE_CAMERA_HIDE,
     SERVICE_CAMERA_SHOW,
     SERVICE_NOTIFY,
@@ -22,7 +25,7 @@ from .const import (
     SERVICE_VIEW_SHOW,
 )
 
-PLATFORMS: list[Platform] = [Platform.BINARY_SENSOR, Platform.BUTTON, Platform.SENSOR, Platform.SWITCH, Platform.UPDATE]
+PLATFORMS: list[Platform] = [Platform.BINARY_SENSOR, Platform.BUTTON, Platform.NUMBER, Platform.SENSOR, Platform.SWITCH, Platform.UPDATE]
 
 type HeadunitConfigEntry = ConfigEntry[HeadunitBridge]
 
@@ -47,6 +50,14 @@ NOTIFY_SCHEMA = vol.Schema(
         vol.Optional("message", default=""): cv.string,
         vol.Optional("level", default="info"): vol.In(["info", "warning", "critical"]),
         vol.Optional("timeout"): vol.All(vol.Coerce(float), vol.Range(min=0, max=3600)),
+    }
+)
+KEY_SCHEMA = vol.Schema({_ENTRY: cv.string, vol.Required("key"): vol.In(KEYS)})
+VOLUME_SCHEMA = vol.Schema(
+    {
+        _ENTRY: cv.string,
+        vol.Exclusive("level", "how"): vol.All(vol.Coerce(float), vol.Range(min=0, max=1)),
+        vol.Exclusive("step", "how"): vol.All(vol.Coerce(float), vol.Range(min=-1, max=1)),
     }
 )
 VIEW_SCHEMA = vol.Schema(
@@ -118,6 +129,24 @@ async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
         for bridge in _agents(call):
             await bridge.async_view_hide()
 
+    async def press_key(call: ServiceCall) -> None:
+        for bridge in _bridges(hass, call):
+            if not await bridge.async_press_key(call.data["key"]):
+                raise HomeAssistantError(f"LIVI nicht erreichbar: {bridge.last_error}")
+
+    async def set_volume(call: ServiceCall) -> None:
+        if "level" not in call.data and "step" not in call.data:
+            raise ServiceValidationError("level oder step angeben")
+        for bridge in _bridges(hass, call):
+            if "level" in call.data:
+                level = call.data["level"]
+            else:
+                level = (bridge.volume if bridge.volume is not None else 0.5) + call.data["step"]
+            if not await bridge.async_set_volume(level):
+                raise HomeAssistantError(f"LIVI nicht erreichbar: {bridge.last_error}")
+
+    hass.services.async_register(DOMAIN, SERVICE_PRESS_KEY, press_key, KEY_SCHEMA)
+    hass.services.async_register(DOMAIN, SERVICE_SET_VOLUME, set_volume, VOLUME_SCHEMA)
     hass.services.async_register(DOMAIN, SERVICE_NOTIFY, notify, NOTIFY_SCHEMA)
     hass.services.async_register(DOMAIN, SERVICE_VIEW_SHOW, view_show, VIEW_SCHEMA)
     hass.services.async_register(DOMAIN, SERVICE_VIEW_HIDE, view_hide, HIDE_SCHEMA)

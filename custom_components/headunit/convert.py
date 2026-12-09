@@ -48,8 +48,18 @@ def to_bool(state: str | None) -> bool | None:
     return None
 
 
+# Blinker: Zustand eines Sensors/Selects -> LIVI turnSignal
+TURN = {
+    "left": ("left", "links", "l"),
+    "right": ("right", "rechts", "r"),
+    "none": ("none", "off", "aus", "0", "", "false"),
+}
+
+
 def convert(kind: str, state: str | None, unit: str | None = None) -> Any:
     """Einen HA-Zustand für ein LIVI-Feld umrechnen. None = nicht senden."""
+    if kind == "turn" and state is not None and str(state).strip().lower() in TURN["none"] + ("none",):
+        return "none"
     if state is None or str(state).strip().lower() in UNAVAILABLE:
         return None
     unit = (unit or "").strip()
@@ -64,6 +74,13 @@ def convert(kind: str, state: str | None, unit: str | None = None) -> Any:
         n = _num(s)
         if n is not None and -1 <= n <= 10:
             return int(n)
+        return None
+
+    if kind == "turn":
+        s = str(state).strip().lower()
+        for out, names in TURN.items():
+            if s in names:
+                return out
         return None
 
     value = _num(state)
@@ -85,6 +102,13 @@ def convert(kind: str, state: str | None, unit: str | None = None) -> Any:
     if kind == "pressure":
         factor = _PRESSURE_TO_KPA.get(unit.lower(), 100.0 if value < 20 else 1.0)
         return round(value * factor, 1)
+    if kind == "ratio":
+        # 0–1; Prozentangaben (Einheit % oder Wert > 1) umrechnen, Lichthelligkeit 0–255
+        if unit == "%" or 1 < value <= 100:
+            value /= 100.0
+        elif value > 100:
+            value /= 255.0
+        return round(min(max(value, 0.0), 1.0), 3)
     if kind == "pct":
         return round(min(max(value, 0.0), 100.0), 1)
     if kind == "voltage":
@@ -140,4 +164,27 @@ def gps_patch(
     hdg = _num(heading) if heading is not None else tracker_attrs.get("course")
     if isinstance(hdg, (int, float)) and 0 <= hdg <= 360:
         gps["heading"] = float(hdg) % 360
+    return gps
+
+
+def teltonika_gps(fix: dict[str, Any], now_ms: int) -> dict[str, Any] | None:
+    """gps-Block aus einem HA-Teltonika-NMEA-Fix (Signal teltonika_gps_fix)."""
+    from .const import HDOP_TO_M
+
+    lat, lng = fix.get("latitude"), fix.get("longitude")
+    if not isinstance(lat, (int, float)) or not isinstance(lng, (int, float)):
+        return None
+    if fix.get("fix_status") == 0 or not (-90 <= lat <= 90 and -180 <= lng <= 180):
+        return None
+    gps: dict[str, Any] = {"lat": float(lat), "lng": float(lng), "fixTs": now_ms}
+    if isinstance(alt := fix.get("altitude"), (int, float)):
+        gps["alt"] = float(alt)
+    if isinstance(kmh := fix.get("speed"), (int, float)):
+        gps["speedMs"] = round(max(kmh, 0.0) / 3.6, 2)
+    if isinstance(course := fix.get("angle"), (int, float)):
+        gps["heading"] = float(course) % 360
+    if isinstance(hdop := fix.get("accuracy"), (int, float)) and hdop > 0:
+        gps["accuracyM"] = round(hdop * HDOP_TO_M, 1)
+    if isinstance(sats := fix.get("satellites"), int):
+        gps["satellites"] = sats
     return gps
