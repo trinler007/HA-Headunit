@@ -91,7 +91,10 @@ Voraussetzung für das Öffnen der Kameraseite: LIVI mit dem Telemetriefeld `pat
 
 ## Dashboard
 
-Fertige Bedien- und Status-Card (nur Standardkarten): [`examples/dashboard-card.yaml`](examples/dashboard-card.yaml) – Medien, Lautstärke, Telefon, Kameralayouts, Zustand, Wartung, Ein/Aus.
+Fertige Bedienung und Statusanzeige (nur Standardkarten) – Medien, Lautstärke, Telefon, Kameralayouts, Zustand, Wartung, Ein/Aus:
+
+- [`examples/dashboard-view.yaml`](examples/dashboard-view.yaml): eigene Ansicht mit Abschnitten (empfohlen; im YAML-Editor der Ansicht einfügen)
+- [`examples/dashboard-card.yaml`](examples/dashboard-card.yaml): dasselbe als eine Karte (vertical-stack) für bestehende Ansichten – über „Karte hinzufügen → Manuell“, nicht in den YAML-Editor eines Abschnitts
 
 ## Lizenz
 

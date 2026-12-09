@@ -1,0 +1,493 @@
+# Headunit – Dashboard-Ansicht (Abschnitte), nur Standardkarten
+#
+# Einfügen: Dashboard → Stift → bei der neuen/leeren Ansicht „⋮ → Im YAML-Editor bearbeiten“
+# → gesamten Inhalt ersetzen. Alternativ einzelne Abschnitte (ab „- type: grid“) per
+# „Abschnitt bearbeiten → YAML“ in eine bestehende Ansicht übernehmen.
+#
+# Entitäts-IDs wie in dashboard-card.yaml (Gerät „Headunit“, deutsche Oberfläche).
+
+title: Headunit
+path: headunit
+icon: mdi:car-cog
+type: sections
+max_columns: 3
+badges:
+- type: entity
+  entity: binary_sensor.headunit_livi_erreichbar
+  show_state: false
+  color: green
+  tap_action:
+    action: more-info
+- type: entity
+  entity: binary_sensor.headunit_camview_erreichbar
+  show_state: false
+  color: green
+- type: entity
+  entity: binary_sensor.headunit_agent_erreichbar
+  show_state: false
+  color: green
+- type: entity
+  entity: binary_sensor.headunit_dienste
+  show_state: true
+  color: red
+  visibility:
+  - condition: state
+    entity: binary_sensor.headunit_dienste
+    state: 'on'
+- type: entity
+  entity: binary_sensor.headunit_ssd_zustand
+  show_state: true
+  color: red
+  visibility:
+  - condition: state
+    entity: binary_sensor.headunit_ssd_zustand
+    state: 'on'
+- type: entity
+  entity: binary_sensor.headunit_neustart_erforderlich
+  show_state: true
+  color: orange
+  visibility:
+  - condition: state
+    entity: binary_sensor.headunit_neustart_erforderlich
+    state: 'on'
+sections:
+- type: grid
+  cards:
+  - type: heading
+    heading: Medien
+    heading_style: subtitle
+  - type: tile
+    entity: button.headunit_vorheriger_titel
+    name: Zurück
+    icon: mdi:skip-previous
+    vertical: true
+    hide_state: true
+    tap_action:
+      action: perform-action
+      perform_action: button.press
+      target:
+        entity_id: button.headunit_vorheriger_titel
+    grid_options:
+      columns: 4
+      rows: 2
+  - type: tile
+    entity: button.headunit_wiedergabe_pause
+    name: Play/Pause
+    icon: mdi:play-pause
+    color: primary
+    vertical: true
+    hide_state: true
+    tap_action:
+      action: perform-action
+      perform_action: button.press
+      target:
+        entity_id: button.headunit_wiedergabe_pause
+    grid_options:
+      columns: 4
+      rows: 2
+  - type: tile
+    entity: button.headunit_nachster_titel
+    name: Weiter
+    icon: mdi:skip-next
+    vertical: true
+    hide_state: true
+    tap_action:
+      action: perform-action
+      perform_action: button.press
+      target:
+        entity_id: button.headunit_nachster_titel
+    grid_options:
+      columns: 4
+      rows: 2
+  - type: tile
+    entity: number.headunit_lautstarke
+    name: Lautstärke
+    icon: mdi:volume-high
+    features_position: bottom
+    features:
+    - type: numeric-input
+      style: slider
+    grid_options:
+      columns: 12
+      rows: 2
+  - type: tile
+    entity: button.headunit_leiser
+    icon: mdi:volume-minus
+    hide_state: true
+    tap_action:
+      action: perform-action
+      perform_action: button.press
+      target:
+        entity_id: button.headunit_leiser
+    grid_options:
+      columns: 6
+      rows: 1
+  - type: tile
+    entity: button.headunit_lauter
+    icon: mdi:volume-plus
+    hide_state: true
+    tap_action:
+      action: perform-action
+      perform_action: button.press
+      target:
+        entity_id: button.headunit_lauter
+    grid_options:
+      columns: 6
+      rows: 1
+- type: grid
+  cards:
+  - type: heading
+    heading: Telefon & Bedienung
+    heading_style: subtitle
+  - type: tile
+    entity: button.headunit_anruf_annehmen
+    name: Annehmen
+    icon: mdi:phone
+    color: green
+    vertical: true
+    hide_state: true
+    tap_action:
+      action: perform-action
+      perform_action: button.press
+      target:
+        entity_id: button.headunit_anruf_annehmen
+    grid_options:
+      columns: 4
+      rows: 2
+  - type: tile
+    entity: button.headunit_anruf_ablehnen
+    name: Ablehnen
+    icon: mdi:phone-hangup
+    color: red
+    vertical: true
+    hide_state: true
+    tap_action:
+      action: perform-action
+      perform_action: button.press
+      target:
+        entity_id: button.headunit_anruf_ablehnen
+    grid_options:
+      columns: 4
+      rows: 2
+  - type: tile
+    entity: button.headunit_sprachassistent
+    name: Assistent
+    icon: mdi:microphone
+    color: blue
+    vertical: true
+    hide_state: true
+    tap_action:
+      action: perform-action
+      perform_action: button.press
+      target:
+        entity_id: button.headunit_sprachassistent
+    grid_options:
+      columns: 4
+      rows: 2
+  - type: tile
+    entity: button.headunit_startseite
+    name: Start
+    icon: mdi:home
+    vertical: true
+    hide_state: true
+    tap_action:
+      action: perform-action
+      perform_action: button.press
+      target:
+        entity_id: button.headunit_startseite
+    grid_options:
+      columns: 4
+      rows: 2
+  - type: tile
+    entity: button.headunit_zuruck
+    name: Zurück
+    icon: mdi:arrow-left
+    vertical: true
+    hide_state: true
+    tap_action:
+      action: perform-action
+      perform_action: button.press
+      target:
+        entity_id: button.headunit_zuruck
+    grid_options:
+      columns: 4
+      rows: 2
+  - type: tile
+    entity: button.headunit_telefon_wechseln
+    name: Telefon
+    icon: mdi:cellphone-arrow-down
+    vertical: true
+    hide_state: true
+    tap_action:
+      action: perform-action
+      perform_action: button.press
+      target:
+        entity_id: button.headunit_telefon_wechseln
+    grid_options:
+      columns: 4
+      rows: 2
+- type: grid
+  cards:
+  - type: heading
+    heading: Kameras & Ansicht
+    heading_style: subtitle
+  - type: tile
+    entity: switch.headunit_kamera_reverse
+    name: Heck
+    icon: mdi:car-back
+    color: amber
+    vertical: true
+    hide_state: true
+    tap_action:
+      action: toggle
+    grid_options:
+      columns: 3
+      rows: 2
+  - type: tile
+    entity: switch.headunit_kamera_rangieren
+    name: Rangieren
+    icon: mdi:arrow-decision
+    color: amber
+    vertical: true
+    hide_state: true
+    tap_action:
+      action: toggle
+    grid_options:
+      columns: 3
+      rows: 2
+  - type: tile
+    entity: switch.headunit_kamera_entsorgen
+    name: Entsorgen
+    icon: mdi:water-pump
+    color: amber
+    vertical: true
+    hide_state: true
+    tap_action:
+      action: toggle
+    grid_options:
+      columns: 3
+      rows: 2
+  - type: tile
+    entity: switch.headunit_kamera_rundum
+    name: Rundum
+    icon: mdi:cctv
+    color: amber
+    vertical: true
+    hide_state: true
+    tap_action:
+      action: toggle
+    grid_options:
+      columns: 3
+      rows: 2
+  - type: tile
+    entity: switch.headunit_fahrzeugansicht
+    name: Fahrzeug
+    icon: mdi:view-dashboard
+    color: blue
+    vertical: true
+    tap_action:
+      action: toggle
+    grid_options:
+      columns: 4
+      rows: 2
+  - type: tile
+    entity: switch.headunit_ruckwartsgang_ubersteuerung
+    name: Rückwärts
+    icon: mdi:car-arrow-left
+    color: orange
+    vertical: true
+    tap_action:
+      action: toggle
+    grid_options:
+      columns: 4
+      rows: 2
+  - type: tile
+    entity: switch.headunit_nachtmodus_ubersteuerung
+    name: Nacht
+    icon: mdi:weather-night
+    color: indigo
+    vertical: true
+    tap_action:
+      action: toggle
+    grid_options:
+      columns: 4
+      rows: 2
+- type: grid
+  cards:
+  - type: heading
+    heading: Zustand
+    heading_style: subtitle
+    badges:
+    - type: entity
+      entity: sensor.headunit_letzter_start
+      show_state: true
+      show_icon: true
+  - type: tile
+    entity: sensor.headunit_cpu_auslastung
+    name: CPU
+    features_position: bottom
+    features:
+    - type: bar-gauge
+      min: 0
+      max: 100
+    grid_options:
+      columns: 4
+      rows: 2
+  - type: tile
+    entity: sensor.headunit_cpu_temperatur
+    name: CPU-Temp.
+    color: orange
+    grid_options:
+      columns: 4
+      rows: 1
+  - type: tile
+    entity: sensor.headunit_arbeitsspeicher
+    name: RAM
+    features_position: bottom
+    features:
+    - type: bar-gauge
+      min: 0
+      max: 100
+    grid_options:
+      columns: 4
+      rows: 2
+  - type: tile
+    entity: sensor.headunit_datentrager_belegt
+    name: SSD belegt
+    features_position: bottom
+    features:
+    - type: bar-gauge
+      min: 0
+      max: 100
+    grid_options:
+      columns: 4
+      rows: 2
+  - type: tile
+    entity: sensor.headunit_ssd_temperatur
+    name: SSD-Temp.
+    color: orange
+    grid_options:
+      columns: 4
+      rows: 1
+  - type: tile
+    entity: sensor.headunit_ssd_verschleiss
+    name: Verschleiß
+    color: purple
+    grid_options:
+      columns: 4
+      rows: 1
+- type: grid
+  cards:
+  - type: heading
+    heading: Wartung & Ein/Aus
+    heading_style: subtitle
+    badges:
+    - type: entity
+      entity: sensor.headunit_updates_zuletzt_gepruft
+      show_state: true
+      show_icon: true
+      tap_action:
+        action: perform-action
+        perform_action: button.press
+        target:
+          entity_id: button.headunit_nach_updates_suchen
+  - type: tile
+    entity: update.headunit_betriebssystem
+    name: Betriebssystem
+    features_position: bottom
+    features:
+    - type: update-actions
+      backup: 'no'
+    visibility:
+    - condition: state
+      entity: update.headunit_betriebssystem
+      state: 'on'
+    grid_options:
+      columns: 12
+      rows: 2
+  - type: tile
+    entity: update.headunit_livi
+    name: LIVI
+    features_position: bottom
+    features:
+    - type: update-actions
+      backup: 'no'
+    visibility:
+    - condition: state
+      entity: update.headunit_livi
+      state: 'on'
+    grid_options:
+      columns: 12
+      rows: 2
+  - type: tile
+    entity: update.headunit_headunit_software
+    name: Headunit-Software
+    features_position: bottom
+    features:
+    - type: update-actions
+      backup: 'no'
+    visibility:
+    - condition: state
+      entity: update.headunit_headunit_software
+      state: 'on'
+    grid_options:
+      columns: 12
+      rows: 2
+  - type: tile
+    entity: button.headunit_einschalten_wake_on_lan
+    name: Einschalten
+    icon: mdi:power-on
+    color: green
+    hide_state: true
+    tap_action:
+      action: perform-action
+      perform_action: button.press
+      target:
+        entity_id: button.headunit_einschalten_wake_on_lan
+    visibility:
+    - condition: state
+      entity: binary_sensor.headunit_agent_erreichbar
+      state_not: 'on'
+    grid_options:
+      columns: 4
+      rows: 1
+  - type: tile
+    entity: button.headunit_neustart
+    name: Neustart
+    icon: mdi:restart
+    color: orange
+    hide_state: true
+    tap_action:
+      action: perform-action
+      perform_action: button.press
+      target:
+        entity_id: button.headunit_neustart
+      confirmation:
+        text: Headunit neu starten?
+    visibility:
+    - condition: state
+      entity: binary_sensor.headunit_agent_erreichbar
+      state: 'on'
+    grid_options:
+      columns: 4
+      rows: 1
+  - type: tile
+    entity: button.headunit_herunterfahren
+    name: Aus
+    icon: mdi:power
+    color: red
+    hide_state: true
+    tap_action:
+      action: perform-action
+      perform_action: button.press
+      target:
+        entity_id: button.headunit_herunterfahren
+      confirmation:
+        text: Headunit herunterfahren?
+    visibility:
+    - condition: state
+      entity: binary_sensor.headunit_agent_erreichbar
+      state: 'on'
+    grid_options:
+      columns: 4
+      rows: 1
