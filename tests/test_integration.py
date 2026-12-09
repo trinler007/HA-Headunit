@@ -545,7 +545,17 @@ async def test_teltonika_gps_signal_and_repeat(hass, aioclient_mock):
         accs.append(last["gps"]["accuracyM"])
         assert last["gps"]["lat"] == 47.72
     # erster Takt kann noch in die Sperrzeit nach dem echten Fix fallen
-    assert {4.51, 4.49} <= set(accs) and all(abs(a - 4.5) <= 0.011 for a in accs)
+    # aufeinanderfolgende Sendungen unterscheiden sich immer (LIVI verwirft Gleiches)
+    assert all(a != b for a, b in zip(accs, accs[1:])) and all(abs(a - 4.5) <= 0.011 for a in accs)
+
+    # Der gleiche Fix noch einmal von HA-Teltonika: wird ebenfalls verändert gesendet
+    before = _bodies(aioclient_mock)[-1]["gps"]["accuracyM"]
+    async_dispatcher_send(hass, "teltonika_gps_fix", "router", {
+        "latitude": 47.72, "longitude": 10.31, "altitude": 700.0, "speed": 36.0,
+        "angle": 90.0, "accuracy": 0.9, "satellites": 11, "fix_status": 1,
+    })
+    await _settle(hass)
+    assert _bodies(aioclient_mock)[-1]["gps"]["accuracyM"] != before
 
     # Ungültiger Fix wird ignoriert
     n = len(_bodies(aioclient_mock))

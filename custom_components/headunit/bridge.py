@@ -82,6 +82,10 @@ from .convert import convert, gps_patch, teltonika_gps, to_bool
 _LOGGER = logging.getLogger(__name__)
 
 
+# Felder, die LIVI zum Vergleich mit der zuletzt gesendeten Position heranzieht
+GPS_FIX_KEYS = ("lat", "lng", "accuracyM", "alt", "speedMs", "heading")
+
+
 class HeadunitBridge:
     """Beobachtet die zugeordneten Entitäten und schickt Änderungen an LIVI."""
 
@@ -101,6 +105,7 @@ class HeadunitBridge:
         self._last_gps: dict[str, Any] | None = None
         self._last_gps_sent = 0.0
         self._gps_jitter = False
+        self._sent_fix: tuple[Any, ...] | None = None
         self._gps_source = "-"
         self.gps_stats: dict[str, int] = {"teltonika_fixes": 0, "tracker_updates": 0, "sent": 0, "repeats": 0}
         self.available: bool | None = None
@@ -376,17 +381,25 @@ class HeadunitBridge:
             or "gps" in self._pending
         ):
             return
-        gps = dict(self._last_gps)
+        self._last_gps_sent = mono       # nicht doppelt anstoßen, falls der Push dauert
+        self.hass.async_create_task(self._push_repeat(dict(self._last_gps)))
+
+    async def _push_repeat(self, gps: dict[str, Any]) -> None:
+        if await self.async_push({"gps": gps}):
+            self.gps_stats["repeats"] += 1
+
+    def _unique_gps(self, gps: dict[str, Any]) -> dict[str, Any]:
+        """Gleiche Position wie zuletzt gesendet -> Genauigkeit um 0,01 m verändern.
+
+        LIVI verwirft eine Position, die der zuletzt an Android Auto gesendeten gleicht
+        (fixTs zählt dabei nicht). Im Stand liefert das NMEA oft mehrfach dieselbe
+        Position; ohne Änderung käme beim Handy nichts an und es nimmt sein eigenes GPS.
+        """
+        if tuple(gps.get(k) for k in GPS_FIX_KEYS) != self._sent_fix:
+            return gps
         base = float(gps.get("accuracyM") or DEFAULT_GPS_ACCURACY_M)
         self._gps_jitter = not self._gps_jitter
-        gps["accuracyM"] = round(base + (0.01 if self._gps_jitter else -0.01), 2)
-        self._last_gps_sent = mono       # nicht doppelt anstoßen, falls der Push dauert
-        self.hass.async_create_task(self._push_repeat(gps, base))
-
-    async def _push_repeat(self, gps: dict[str, Any], base: float) -> None:
-        if await self.async_push({"gps": gps}):
-            self._last_gps = {**gps, "accuracyM": base}
-            self.gps_stats["repeats"] += 1
+        return {**gps, "accuracyM": round(base + (0.01 if self._gps_jitter else -0.01), 2)}
 
     def gps_diagnostics(self) -> dict[str, Any]:
         """Momentaufnahme für den Diagnose-Sensor."""
@@ -515,6 +528,11 @@ class HeadunitBridge:
         if not patch and not keepalive:
             return True
         async with self._lock:
+            sent_gps = None
+            if isinstance(patch.get("gps"), dict):
+                original = patch["gps"]
+                sent_gps = self._unique_gps(original)
+                patch = {**patch, "gps": sent_gps}
             try:
                 async with self._session.post(
                     self.telemetry_url,
@@ -530,8 +548,9 @@ class HeadunitBridge:
         self.available = ok
         if ok:
             self.last_push = datetime.now().astimezone()
-            if isinstance(patch.get("gps"), dict):
-                self._last_gps = patch["gps"]
+            if sent_gps is not None:
+                self._last_gps = original
+                self._sent_fix = tuple(sent_gps.get(k) for k in GPS_FIX_KEYS)
                 self._last_gps_sent = time.monotonic()
                 self.gps_stats["sent"] += 1
         if ok and was is False:
