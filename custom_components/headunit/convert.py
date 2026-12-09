@@ -181,7 +181,8 @@ def teltonika_gps(fix: dict[str, Any], now_ms: int) -> dict[str, Any] | None:
         gps["alt"] = float(alt)
     if isinstance(kmh := fix.get("speed"), (int, float)):
         gps["speedMs"] = round(max(kmh, 0.0) / 3.6, 2)
-    if isinstance(course := fix.get("angle"), (int, float)):
+    # Kurs erst ab 2 m/s: im Stand liefert der Empfänger 0° bzw. einen veralteten Wert
+    if isinstance(course := fix.get("angle"), (int, float)) and gps.get("speedMs", 0) >= 2.0:
         gps["heading"] = float(course) % 360
     if isinstance(hdop := fix.get("accuracy"), (int, float)) and hdop > 0:
         gps["accuracyM"] = round(hdop * HDOP_TO_M, 1)

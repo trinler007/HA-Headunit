@@ -530,7 +530,7 @@ async def test_teltonika_gps_signal_and_repeat(hass, aioclient_mock):
     await _settle(hass)
     gps = _bodies(aioclient_mock)[-1]["gps"]
     assert (gps["lat"], gps["lng"], gps["alt"]) == (47.72, 10.31, 700.0)
-    assert gps["speedMs"] == 10.0 and gps["heading"] == 90.0
+    assert gps["speedMs"] == 10.0 and gps["heading"] == 90.0   # 36 km/h -> Kurs wird gesendet
     assert gps["accuracyM"] == 4.5 and gps["satellites"] == 11 and "fixTs" in gps
     assert len(_bodies(aioclient_mock)) == n0 + 1
 
@@ -597,3 +597,9 @@ async def test_gps_diagnostic_sensor(hass, aioclient_mock):
     assert st.state == "teltonika"
     assert st.attributes["teltonika_fixes"] == 1 and st.attributes["sent"] >= 1
     assert st.attributes["lat"] == 47.7 and st.attributes["teltonika_direct"] is True
+
+
+def test_teltonika_gps_no_heading_when_standing():
+    from custom_components.headunit.convert import teltonika_gps
+    gps = teltonika_gps({"latitude": 47.7, "longitude": 10.3, "speed": 0.0, "angle": 0.0, "accuracy": 0.5}, 1)
+    assert "heading" not in gps and gps["speedMs"] == 0.0 and gps["accuracyM"] == 2.5
