@@ -89,6 +89,10 @@ target:
 
 Voraussetzung für das Öffnen der Kameraseite: LIVI mit dem Telemetriefeld `path` (aktuelle Versionen).
 
+## Dashboard
+
+Fertige Bedien- und Status-Card (nur Standardkarten): [`examples/dashboard-card.yaml`](examples/dashboard-card.yaml) – Medien, Lautstärke, Telefon, Kameralayouts, Zustand, Wartung, Ein/Aus.
+
 ## Lizenz
 
 Apache License 2.0, siehe [LICENSE](LICENSE).

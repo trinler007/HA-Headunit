@@ -329,7 +329,7 @@ cards:
           action: perform-action
           perform_action: button.press
           target: {entity_id: button.headunit_neustart}
-          confirmation: {text: Headunit neu starten?}
+          confirmation: {text: "Headunit neu starten?"}
         visibility: [{condition: state, entity: binary_sensor.headunit_agent_erreichbar, state: "on"}]
       - type: tile
         entity: button.headunit_herunterfahren
@@ -341,5 +341,5 @@ cards:
           action: perform-action
           perform_action: button.press
           target: {entity_id: button.headunit_herunterfahren}
-          confirmation: {text: Headunit herunterfahren?}
+          confirmation: {text: "Headunit herunterfahren?"}
         visibility: [{condition: state, entity: binary_sensor.headunit_agent_erreichbar, state: "on"}]
