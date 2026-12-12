@@ -558,7 +558,7 @@ class HeadunitBridge:
             self._hide_cancel = None
         if on:
             layout = self._opts.get(CONF_REVERSE_LAYOUT, DEFAULT_REVERSE_LAYOUT)
-            self.hass.async_create_task(self.async_camera_show(layout=layout))
+            self.hass.async_create_task(self._reverse_show(layout))
         else:
             delay = self._opts.get(CONF_REVERSE_HIDE_DELAY, DEFAULT_REVERSE_HIDE_DELAY)
 
@@ -569,9 +569,25 @@ class HeadunitBridge:
                     # Vorher per Schalter gewähltes Layout wiederherstellen
                     self.hass.async_create_task(self.async_camera_show(layout=self.active_layout))
                 else:
-                    self.hass.async_create_task(self.async_camera_hide())
+                    self.hass.async_create_task(self._reverse_hide())
 
             self._hide_cancel = async_call_later(self.hass, delay, _hide)
+
+    async def _reverse_show(self, layout: str) -> None:
+        """Rückwärtsgang: Layout wählen und LIVIs Kameraseite selbst öffnen.
+
+        LIVI holt die Kamera beim Rückwärtsgang zwar selbst nach vorn, seine Oberfläche
+        springt dabei aber aus Android Auto auf die Medienseite (LIVI 10.8: Wechsel nach
+        "Kamera vorn" wird auf der Projektionsseite wie "LIVI vorn" behandelt). Die
+        Kameraseite über "path" zu öffnen umgeht das.
+        """
+        if await self.async_camera_show(layout=layout):
+            await self.async_push({"path": LIVI_PATH_RESET})
+            await self.async_push({"path": LIVI_CAMERA_PAGE})
+
+    async def _reverse_hide(self) -> None:
+        await self.async_camera_hide()
+        await self.async_push({"path": LIVI_RETURN_PAGE})
 
     # --- HTTP -----------------------------------------------------------------
     async def async_push_snapshot(self) -> bool:
