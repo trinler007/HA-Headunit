@@ -753,7 +753,11 @@ async def test_radio_overlay_auto_mode(hass, aioclient_mock):
     hass.states.async_set("sensor.hs_ts1_current_caller", "DG5NEK", {"callsign": "DG5NEK"})
     await _settle(hass)
     assert len(_agent_calls(aioclient_mock, "/overlay")) == 1 and bridge.radio_visible
+    # Rufende ohne (noch) geänderten letzten Anrufer: Nachlauf läuft ab jetzt
+    bridge._radio_last_active -= 100            # Ruf lief schon lange
     hass.states.async_set("sensor.hs_ts1_current_caller", "unknown")
+    await _settle(hass)
+    assert not _agent_calls(aioclient_mock, "/overlay/hide") and bridge.radio_visible
     hass.states.async_set("sensor.hs_ts1_last_caller", "DG5NEK", {"callsign": "DG5NEK", "timestamp": "t1"})
     await _settle(hass)
     assert not _agent_calls(aioclient_mock, "/overlay/hide") and bridge.radio_visible

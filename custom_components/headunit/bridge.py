@@ -153,6 +153,7 @@ class HeadunitBridge:
         self._radio_hold_cancel: CALLBACK_TYPE | None = None
         self._radio_last_active = -1e9
         self._radio_lasts: tuple[str, ...] | None = None
+        self._radio_was_active = False
         self._gps_source = "-"
         self.gps_stats: dict[str, int] = {"teltonika_fixes": 0, "tracker_updates": 0, "sent": 0, "repeats": 0}
         self.available: bool | None = None
@@ -973,8 +974,10 @@ class HeadunitBridge:
             new_last = self._radio_lasts is not None and lasts != self._radio_lasts
             self._radio_lasts = lasts
             hold = max(float(self._opts.get(CONF_RADIO_HOLD, DEFAULT_RADIO_HOLD)), 5.0)
-            if active or new_last:
+            # Nachlauf zählt ab Rufende, nicht ab Rufbeginn
+            if active or new_last or self._radio_was_active:
                 self._radio_last_active = time.monotonic()
+            self._radio_was_active = active
             if self._radio_hold_cancel:
                 self._radio_hold_cancel()
                 self._radio_hold_cancel = None
