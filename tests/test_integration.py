@@ -736,18 +736,33 @@ async def test_radio_overlay(hass, aioclient_mock):
 
 
 async def test_radio_overlay_auto_mode(hass, aioclient_mock):
+    from homeassistant.util import dt as dt_util
+    from datetime import timedelta
     hass.states.async_set("sensor.hs_ts1_current_caller", "unknown")
+    hass.states.async_set("sensor.hs_ts1_last_caller", "DL1ABC", {"callsign": "DL1ABC", "timestamp": "t0"})
     aioclient_mock.post(f"{AGENT}/overlay", json={})
     aioclient_mock.post(f"{AGENT}/overlay/hide", json={})
     aioclient_mock.get(f"{AGENT}/status", json={"toasts": {}, "view": {"visible": False}})
     await _setup(hass, aioclient_mock, {"agent_enabled": True, "agent_port": 8090, "radio_prefix": "sensor.hs",
-                                         "radio_auto": True, "radio_hold": 0})
+                                         "radio_auto": True, "radio_hold": 10})
     bridge = hass.config_entries.async_entries("headunit")[0].runtime_data
     await bridge.async_radio_set(True)
     assert not _agent_calls(aioclient_mock, "/overlay")      # kein Ruf -> nichts zeigen
+
+    # Laufender Ruf -> sofort zeigen; Ende -> bleibt den Nachlauf lang stehen
     hass.states.async_set("sensor.hs_ts1_current_caller", "DG5NEK", {"callsign": "DG5NEK"})
     await _settle(hass)
     assert len(_agent_calls(aioclient_mock, "/overlay")) == 1 and bridge.radio_visible
     hass.states.async_set("sensor.hs_ts1_current_caller", "unknown")
+    hass.states.async_set("sensor.hs_ts1_last_caller", "DG5NEK", {"callsign": "DG5NEK", "timestamp": "t1"})
+    await _settle(hass)
+    assert not _agent_calls(aioclient_mock, "/overlay/hide") and bridge.radio_visible
+    async_fire_time_changed(hass, dt_util.utcnow() + timedelta(seconds=11))
     await _settle(hass)
     assert len(_agent_calls(aioclient_mock, "/overlay/hide")) == 1 and not bridge.radio_visible
+
+    # Kurzer Ruf, den der Hotspot nur noch als „Last Caller“ meldet -> trotzdem zeigen
+    n = len(_agent_calls(aioclient_mock, "/overlay"))
+    hass.states.async_set("sensor.hs_ts1_last_caller", "OE7ABH", {"callsign": "OE7ABH", "timestamp": "t2"})
+    await _settle(hass)
+    assert len(_agent_calls(aioclient_mock, "/overlay")) == n + 1 and bridge.radio_visible

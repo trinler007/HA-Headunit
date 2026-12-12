@@ -151,7 +151,8 @@ class HeadunitBridge:
         self.radio_visible = False
         self._radio_cancel: CALLBACK_TYPE | None = None
         self._radio_hold_cancel: CALLBACK_TYPE | None = None
-        self._radio_last_active = 0.0
+        self._radio_last_active = -1e9
+        self._radio_lasts: tuple[str, ...] | None = None
         self._gps_source = "-"
         self.gps_stats: dict[str, int] = {"teltonika_fixes": 0, "tracker_updates": 0, "sent": 0, "repeats": 0}
         self.available: bool | None = None
@@ -951,30 +952,47 @@ class HeadunitBridge:
                 self.hass.async_create_task(self.async_radio_update())
             self._radio_cancel = async_call_later(self.hass, PUSH_COALESCE_S, _run)
 
-    async def async_radio_update(self) -> None:
-        """Overlay zeigen bzw. aktualisieren; im Automatik-Modus nur bei aktivem Ruf
-        (plus Nachlauf)."""
+    async def async_radio_update(self, expired: bool = False) -> None:
+        """Overlay zeigen bzw. aktualisieren (expired: Nachlauf-Timer ist abgelaufen).
+
+        Automatik: zeigen, solange ein Ruf läuft oder kurz nachdem einer neu bei
+        „Last Caller“ aufgetaucht ist, dann noch den Nachlauf lang. Kurze Rufe sieht
+        HA-HAM-Hotspot oft gar nicht als laufend (Abfrage alle paar Sekunden) – sie
+        erscheinen gleich als letzter Anrufer und zählen deshalb auch als Aktivität.
+        Ausgeblendet wird nur über den Nachlauf-Timer.
+        """
         if not (self.radio_on and self.agent_enabled):
             return
         data = self.radio_data()
-        active = any(s["current"] for s in data["slots"])
         if self._opts.get(CONF_RADIO_AUTO):
-            hold = float(self._opts.get(CONF_RADIO_HOLD, DEFAULT_RADIO_HOLD))
-            if active:
+            active = any(s["current"] for s in data["slots"])
+            lasts = tuple(
+                (s["last"] or {}).get("callsign", "") + "|" + str((s["last"] or {}).get("timestamp", ""))
+                for s in data["slots"]
+            )
+            new_last = self._radio_lasts is not None and lasts != self._radio_lasts
+            self._radio_lasts = lasts
+            hold = max(float(self._opts.get(CONF_RADIO_HOLD, DEFAULT_RADIO_HOLD)), 5.0)
+            if active or new_last:
                 self._radio_last_active = time.monotonic()
-                if self._radio_hold_cancel:
-                    self._radio_hold_cancel()
-                    self._radio_hold_cancel = None
-            elif time.monotonic() - self._radio_last_active >= hold:
+            if self._radio_hold_cancel:
+                self._radio_hold_cancel()
+                self._radio_hold_cancel = None
+            if active:
+                pass                      # läuft: kein Timer, erst nach Rufende
+            elif expired and not new_last:
                 await self._radio_hide()
                 return
-            elif self._radio_hold_cancel is None:
+            elif time.monotonic() - self._radio_last_active < hold:
                 @callback
                 def _expire(_now: datetime) -> None:
                     self._radio_hold_cancel = None
-                    self.hass.async_create_task(self.async_radio_update())
+                    self.hass.async_create_task(self.async_radio_update(expired=True))
                 wait = hold - (time.monotonic() - self._radio_last_active)
                 self._radio_hold_cancel = async_call_later(self.hass, max(wait, 0.5), _expire)
+            else:
+                await self._radio_hide()
+                return
         try:
             ok = await self._agent("POST", "/overlay", data) is not None
         except ValueError as err:
