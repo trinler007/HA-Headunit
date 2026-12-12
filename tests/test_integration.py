@@ -622,3 +622,27 @@ async def test_compass_heading_when_standing(hass, aioclient_mock):
     async_dispatcher_send(hass, "teltonika_gps_fix", "router", fix)
     await _settle(hass)
     assert _bodies(aioclient_mock)[-1]["gps"]["heading"] is None
+
+
+async def test_new_camview_layout_appears_without_reload(hass, aioclient_mock):
+    aioclient_mock.post(URL, status=204)
+    aioclient_mock.get(f"{CAM}/status", json={"layouts": {"reverse": [1, 2]}})
+    entry = MockConfigEntry(
+        domain=DOMAIN, title="Headunit",
+        data={CONF_NAME: "Headunit", CONF_HOST: "hu.local", "telemetry_port": 4000},
+        options={"camview_enabled": True, "camview_port": 8088},
+    )
+    entry.add_to_hass(hass)
+    assert await hass.config_entries.async_setup(entry.entry_id)
+    await hass.async_block_till_done()
+    assert len(hass.states.async_all("switch")) >= 1
+    n = len(hass.states.async_all("switch"))
+    # camview bekommt ein neues Layout; HA übernimmt es beim nächsten 30-s-Takt
+    aioclient_mock.clear_requests()
+    aioclient_mock.post(URL, status=204)
+    aioclient_mock.get(f"{CAM}/status", json={"layouts": {"reverse": [1, 2], "umsicht": [5, 2, 3, 4]}})
+    from homeassistant.util import dt as dt_util
+    entry.runtime_data._snapshot_tick(dt_util.utcnow())
+    await hass.async_block_till_done()
+    assert len(hass.states.async_all("switch")) == n + 1
+    assert entry.runtime_data.layouts["umsicht"] == [5, 2, 3, 4]

@@ -499,7 +499,8 @@ class HeadunitBridge:
     @callback
     def _snapshot_tick(self, _now: datetime) -> None:
         self.hass.async_create_task(self.async_push_snapshot())
-        if self.camview_enabled and not self.layouts:
+        if self.camview_enabled:
+            # auch bei bekannten Layouts: neue/geänderte Layouts in camview übernehmen
             self.hass.async_create_task(self.async_camview_status())
         if self.agent_enabled:
             self.hass.async_create_task(self.async_agent_status())
