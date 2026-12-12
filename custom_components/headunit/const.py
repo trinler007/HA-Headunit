@@ -216,10 +216,12 @@ CONF_RADIO_POSITION: Final = "radio_position"
 CONF_RADIO_OPACITY: Final = "radio_opacity"
 CONF_RADIO_AUTO: Final = "radio_auto"
 CONF_RADIO_HOLD: Final = "radio_hold"
+CONF_RADIO_WIDTH: Final = "radio_width"
 DEFAULT_RADIO_PREFIX: Final = "sensor.dmr_hotspot"
 DEFAULT_RADIO_POSITION: Final = "top"
 DEFAULT_RADIO_OPACITY: Final = 0.75
 DEFAULT_RADIO_HOLD: Final = 15
+DEFAULT_RADIO_WIDTH: Final = 100
 RADIO_POSITIONS: Final = ("top", "bottom")
 # Attribute eines Rufs, die an den Agent gehen
 RADIO_FIELDS: Final = (

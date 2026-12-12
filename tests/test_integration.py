@@ -710,7 +710,7 @@ async def test_radio_overlay(hass, aioclient_mock):
     aioclient_mock.post(f"{AGENT}/overlay/hide", json={"overlay": {"visible": False}})
     aioclient_mock.get(f"{AGENT}/status", json={"toasts": {}, "view": {"visible": False}})
     await _setup(hass, aioclient_mock, {"agent_enabled": True, "agent_port": 8090, "agent_token": "t",
-                                         "radio_position": "bottom"})
+                                         "radio_position": "bottom", "radio_width": 70})
     sw = next(s.entity_id for s in hass.states.async_all("switch") if s.attributes.get("icon") == "mdi:radio-handheld")
     assert hass.states.get(sw).state == "off"
 
@@ -718,7 +718,7 @@ async def test_radio_overlay(hass, aioclient_mock):
     calls = _agent_calls(aioclient_mock, "/overlay")
     assert len(calls) == 1
     data = calls[0][2]
-    assert data["position"] == "bottom" and data["opacity"] == 0.75
+    assert data["position"] == "bottom" and data["opacity"] == 0.75 and data["width_pct"] == 70
     ts1, ts2 = data["slots"]
     assert ts1["current"]["callsign"] == "DG5NEK" and ts1["current"]["country_code"] == "DE"
     assert ts1["last"] == {"callsign": "DL1ABC", "name": "Klaus"}

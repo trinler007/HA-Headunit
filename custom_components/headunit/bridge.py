@@ -31,6 +31,8 @@ from .const import (
     CONF_RADIO_OPACITY,
     CONF_RADIO_POSITION,
     CONF_RADIO_PREFIX,
+    CONF_RADIO_WIDTH,
+    DEFAULT_RADIO_WIDTH,
     DEFAULT_RADIO_HOLD,
     DEFAULT_RADIO_OPACITY,
     DEFAULT_RADIO_POSITION,
@@ -923,6 +925,7 @@ class HeadunitBridge:
         return {
             "position": self._opts.get(CONF_RADIO_POSITION, DEFAULT_RADIO_POSITION),
             "opacity": float(self._opts.get(CONF_RADIO_OPACITY, DEFAULT_RADIO_OPACITY)),
+            "width_pct": float(self._opts.get(CONF_RADIO_WIDTH, DEFAULT_RADIO_WIDTH)),
             "slots": [
                 {"slot": n, "current": self._call(ents[f"ts{n}_current"]),
                  "last": self._call(ents[f"ts{n}_last"])}

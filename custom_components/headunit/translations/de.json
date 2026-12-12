@@ -181,6 +181,7 @@
         "data": {
           "radio_prefix": "Entitäts-Präfix des Hotspots (wie beim Live Caller Board)",
           "radio_position": "Position",
+          "radio_width": "Breite (% der Bildschirmbreite, zentriert)",
           "radio_opacity": "Deckkraft",
           "radio_auto": "Nur bei aktivem Ruf einblenden",
           "radio_hold": "Nach dem Ruf noch stehen lassen"

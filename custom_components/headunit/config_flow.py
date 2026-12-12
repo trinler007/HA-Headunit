@@ -24,6 +24,8 @@ from .const import (
     CONF_RADIO_OPACITY,
     CONF_RADIO_POSITION,
     CONF_RADIO_PREFIX,
+    CONF_RADIO_WIDTH,
+    DEFAULT_RADIO_WIDTH,
     DEFAULT_RADIO_HOLD,
     DEFAULT_RADIO_OPACITY,
     DEFAULT_RADIO_POSITION,
@@ -289,8 +291,8 @@ class HeadunitOptionsFlow(OptionsFlow):
         )
 
     async def async_step_radio(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
-        keys = [CONF_RADIO_PREFIX, CONF_RADIO_POSITION, CONF_RADIO_OPACITY, CONF_RADIO_AUTO,
-                CONF_RADIO_HOLD]
+        keys = [CONF_RADIO_PREFIX, CONF_RADIO_POSITION, CONF_RADIO_WIDTH, CONF_RADIO_OPACITY,
+                CONF_RADIO_AUTO, CONF_RADIO_HOLD]
         if user_input is not None:
             return self._save(user_input, keys)
         cur = self._current()
@@ -304,6 +306,12 @@ class HeadunitOptionsFlow(OptionsFlow):
                         options=list(RADIO_POSITIONS), translation_key=CONF_RADIO_POSITION,
                         mode=selector.SelectSelectorMode.LIST,
                     )
+                ),
+                vol.Required(
+                    CONF_RADIO_WIDTH, default=cur.get(CONF_RADIO_WIDTH, DEFAULT_RADIO_WIDTH)
+                ): selector.NumberSelector(
+                    selector.NumberSelectorConfig(min=30, max=100, step=5, unit_of_measurement="%",
+                                                  mode=selector.NumberSelectorMode.SLIDER)
                 ),
                 vol.Required(
                     CONF_RADIO_OPACITY, default=cur.get(CONF_RADIO_OPACITY, DEFAULT_RADIO_OPACITY)
