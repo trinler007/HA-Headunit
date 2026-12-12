@@ -209,3 +209,20 @@ SERVICE_VIEW_SHOW: Final = "view_show"
 SERVICE_VIEW_HIDE: Final = "view_hide"
 SERVICE_PRESS_KEY: Final = "press_key"
 SERVICE_SET_VOLUME: Final = "set_volume"
+
+# Funk-Overlay (Agent POST /overlay) mit Daten aus HA-HAM-Hotspot
+CONF_RADIO_PREFIX: Final = "radio_prefix"
+CONF_RADIO_POSITION: Final = "radio_position"
+CONF_RADIO_OPACITY: Final = "radio_opacity"
+CONF_RADIO_AUTO: Final = "radio_auto"
+CONF_RADIO_HOLD: Final = "radio_hold"
+DEFAULT_RADIO_PREFIX: Final = "sensor.dmr_hotspot"
+DEFAULT_RADIO_POSITION: Final = "top"
+DEFAULT_RADIO_OPACITY: Final = 0.75
+DEFAULT_RADIO_HOLD: Final = 15
+RADIO_POSITIONS: Final = ("top", "bottom")
+# Attribute eines Rufs, die an den Agent gehen
+RADIO_FIELDS: Final = (
+    "callsign", "name", "country", "country_code", "talkgroup", "duration",
+    "ber", "loss", "timestamp", "source",
+)

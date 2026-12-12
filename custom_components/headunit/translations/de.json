@@ -31,7 +31,8 @@
           "telltales": "Warnleuchten",
           "gps": "GPS",
           "camview": "Kameras (camview)",
-          "agent": "Meldungen & Fahrzeugansicht"
+          "agent": "Meldungen & Fahrzeugansicht",
+          "radio": "Funk-Overlay"
         }
       },
       "vehicle": {
@@ -173,6 +174,17 @@
           "belt_rc": "Gurt hinten Mitte",
           "belt_rr": "Gurt hinten rechts"
         }
+      },
+      "radio": {
+        "title": "Funk-Overlay (HAM-Hotspot)",
+        "description": "Streifen oben oder unten mit dem aktuellen DMR-Verkehr je Zeitschlitz aus HA-HAM-Hotspot (braucht den Agent). Eingeschaltet wird er mit dem Schalter „Funk-Overlay“.",
+        "data": {
+          "radio_prefix": "Entitäts-Präfix des Hotspots (wie beim Live Caller Board)",
+          "radio_position": "Position",
+          "radio_opacity": "Deckkraft",
+          "radio_auto": "Nur bei aktivem Ruf einblenden",
+          "radio_hold": "Nach dem Ruf noch stehen lassen"
+        }
       }
     }
   },
@@ -209,6 +221,9 @@
       },
       "camera_layout": {
         "name": "Kamera {layout}"
+      },
+      "radio_overlay": {
+        "name": "Funk-Overlay"
       }
     },
     "button": {
@@ -479,6 +494,12 @@
       "options": {
         "c": "°C",
         "f": "°F"
+      }
+    },
+    "radio_position": {
+      "options": {
+        "top": "Oben",
+        "bottom": "Unten"
       }
     }
   }

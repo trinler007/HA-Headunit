@@ -693,3 +693,61 @@ async def test_keys_and_paths_are_not_merged(hass, aioclient_mock):
     bodies = _bodies(aioclient_mock)
     assert [b.get("key") for b in bodies if "key" in b] == ["next", "next"]
     assert [b["path"] for b in bodies if "path" in b] == ["/-", "/camera"]
+
+
+def _agent_calls(aioclient_mock, path):
+    return [c for c in aioclient_mock.mock_calls if str(c[1]) == f"{AGENT}{path}"]
+
+
+async def test_radio_overlay(hass, aioclient_mock):
+    hass.states.async_set("sensor.dmr_hotspot_ts1_current_caller", "DG5NEK", {
+        "callsign": "DG5NEK", "name": "Heribert", "country": "Germany", "country_code": "DE",
+        "talkgroup": "TG 262", "timestamp": "2026-12-12T18:57:02+00:00", "slot": 1})
+    hass.states.async_set("sensor.dmr_hotspot_ts1_last_caller", "DL1ABC", {"callsign": "DL1ABC", "name": "Klaus"})
+    hass.states.async_set("sensor.dmr_hotspot_ts2_current_caller", "unknown")
+    hass.states.async_set("sensor.dmr_hotspot_ts2_last_caller", "OE7ABH", {"callsign": "OE7ABH", "duration": "1.6"})
+    aioclient_mock.post(f"{AGENT}/overlay", json={"overlay": {"visible": True}})
+    aioclient_mock.post(f"{AGENT}/overlay/hide", json={"overlay": {"visible": False}})
+    aioclient_mock.get(f"{AGENT}/status", json={"toasts": {}, "view": {"visible": False}})
+    await _setup(hass, aioclient_mock, {"agent_enabled": True, "agent_port": 8090, "agent_token": "t",
+                                         "radio_position": "bottom"})
+    sw = next(s.entity_id for s in hass.states.async_all("switch") if s.attributes.get("icon") == "mdi:radio-handheld")
+    assert hass.states.get(sw).state == "off"
+
+    await hass.services.async_call("switch", "turn_on", {"entity_id": sw}, blocking=True)
+    calls = _agent_calls(aioclient_mock, "/overlay")
+    assert len(calls) == 1
+    data = calls[0][2]
+    assert data["position"] == "bottom" and data["opacity"] == 0.75
+    ts1, ts2 = data["slots"]
+    assert ts1["current"]["callsign"] == "DG5NEK" and ts1["current"]["country_code"] == "DE"
+    assert ts1["last"] == {"callsign": "DL1ABC", "name": "Klaus"}
+    assert ts2["current"] is None and ts2["last"]["duration"] == "1.6"
+    assert hass.states.get(sw).state == "on" and hass.states.get(sw).attributes["visible"] is True
+
+    # Neuer Ruf auf TS2 -> Overlay wird aktualisiert
+    hass.states.async_set("sensor.dmr_hotspot_ts2_current_caller", "OE7XYZ", {"callsign": "OE7XYZ"})
+    await _settle(hass)
+    assert _agent_calls(aioclient_mock, "/overlay")[-1][2]["slots"][1]["current"]["callsign"] == "OE7XYZ"
+
+    await hass.services.async_call("switch", "turn_off", {"entity_id": sw}, blocking=True)
+    assert len(_agent_calls(aioclient_mock, "/overlay/hide")) == 1
+    assert hass.states.get(sw).state == "off"
+
+
+async def test_radio_overlay_auto_mode(hass, aioclient_mock):
+    hass.states.async_set("sensor.hs_ts1_current_caller", "unknown")
+    aioclient_mock.post(f"{AGENT}/overlay", json={})
+    aioclient_mock.post(f"{AGENT}/overlay/hide", json={})
+    aioclient_mock.get(f"{AGENT}/status", json={"toasts": {}, "view": {"visible": False}})
+    await _setup(hass, aioclient_mock, {"agent_enabled": True, "agent_port": 8090, "radio_prefix": "sensor.hs",
+                                         "radio_auto": True, "radio_hold": 0})
+    bridge = hass.config_entries.async_entries("headunit")[0].runtime_data
+    await bridge.async_radio_set(True)
+    assert not _agent_calls(aioclient_mock, "/overlay")      # kein Ruf -> nichts zeigen
+    hass.states.async_set("sensor.hs_ts1_current_caller", "DG5NEK", {"callsign": "DG5NEK"})
+    await _settle(hass)
+    assert len(_agent_calls(aioclient_mock, "/overlay")) == 1 and bridge.radio_visible
+    hass.states.async_set("sensor.hs_ts1_current_caller", "unknown")
+    await _settle(hass)
+    assert len(_agent_calls(aioclient_mock, "/overlay/hide")) == 1 and not bridge.radio_visible

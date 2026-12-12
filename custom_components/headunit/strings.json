@@ -31,7 +31,8 @@
           "telltales": "Warning lamps",
           "gps": "GPS",
           "camview": "Cameras (camview)",
-          "agent": "Notifications & vehicle view"
+          "agent": "Notifications & vehicle view",
+          "radio": "Radio overlay"
         }
       },
       "vehicle": {
@@ -173,6 +174,17 @@
           "belt_rc": "Belt rear centre",
           "belt_rr": "Belt rear right"
         }
+      },
+      "radio": {
+        "title": "Radio overlay (HAM hotspot)",
+        "description": "Strip at the top or bottom of the screen with the current DMR traffic per timeslot from HA-HAM-Hotspot (needs the agent). Switch it on with the switch “Radio overlay”.",
+        "data": {
+          "radio_prefix": "Entity prefix of the hotspot (as for the Live Caller Board)",
+          "radio_position": "Position",
+          "radio_opacity": "Opacity",
+          "radio_auto": "Only show while a call is active",
+          "radio_hold": "Keep visible after the call"
+        }
       }
     }
   },
@@ -209,6 +221,9 @@
       },
       "camera_layout": {
         "name": "Camera {layout}"
+      },
+      "radio_overlay": {
+        "name": "Radio overlay"
       }
     },
     "button": {
@@ -479,6 +494,12 @@
       "options": {
         "c": "°C",
         "f": "°F"
+      }
+    },
+    "radio_position": {
+      "options": {
+        "top": "Top",
+        "bottom": "Bottom"
       }
     }
   }

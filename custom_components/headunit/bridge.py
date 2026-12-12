@@ -26,6 +26,16 @@ from homeassistant.helpers.event import (
 )
 
 from .const import (
+    CONF_RADIO_AUTO,
+    CONF_RADIO_HOLD,
+    CONF_RADIO_OPACITY,
+    CONF_RADIO_POSITION,
+    CONF_RADIO_PREFIX,
+    DEFAULT_RADIO_HOLD,
+    DEFAULT_RADIO_OPACITY,
+    DEFAULT_RADIO_POSITION,
+    DEFAULT_RADIO_PREFIX,
+    RADIO_FIELDS,
     CAR_TYPES,
     CONF_CAR_TYPE,
     CONF_GPS_COMPASS,
@@ -135,6 +145,11 @@ class HeadunitBridge:
         self._last_gps_sent = 0.0
         self._gps_jitter = False
         self._sent_fix: tuple[Any, ...] | None = None
+        # Funk-Overlay
+        self.radio_visible = False
+        self._radio_cancel: CALLBACK_TYPE | None = None
+        self._radio_hold_cancel: CALLBACK_TYPE | None = None
+        self._radio_last_active = 0.0
         self._gps_source = "-"
         self.gps_stats: dict[str, int] = {"teltonika_fixes": 0, "tracker_updates": 0, "sent": 0, "repeats": 0}
         self.available: bool | None = None
@@ -239,6 +254,8 @@ class HeadunitBridge:
     async def async_start(self) -> None:
         if self.camview_enabled:
             self.hass.async_create_task(self.async_camview_status())
+        if self.agent_enabled and self.radio_on:
+            self.hass.async_create_task(self.async_radio_update())
         if self.agent_enabled:
             self.hass.async_create_task(self.async_agent_status())
             self.hass.async_create_task(self.async_agent_health())
@@ -250,6 +267,8 @@ class HeadunitBridge:
         )
         if self._opts.get(CONF_TIRE_WARNING):
             watched.add(self._opts[CONF_TIRE_WARNING])
+        if self.agent_enabled:
+            watched |= set(self.radio_entities().values())
         if watched:
             self._unsubs.append(
                 async_track_state_change_event(self.hass, sorted(watched), self._on_change)
@@ -275,7 +294,8 @@ class HeadunitBridge:
         for unsub in self._unsubs:
             unsub()
         self._unsubs.clear()
-        for cancel in (self._flush_cancel, self._hide_cancel):
+        for cancel in (self._flush_cancel, self._hide_cancel, self._radio_cancel,
+                       self._radio_hold_cancel):
             if cancel:
                 cancel()
         if self._sender is not None and not self._sender.done():
@@ -522,6 +542,8 @@ class HeadunitBridge:
             # Ganze Blöcke senden; LIVI führt sie Feld für Feld zusammen
             for block, values in self._nested_value().items():
                 self._pending[block] = values
+        if entity_id in self.radio_entities().values() and self.radio_on:
+            self._schedule_radio()
         if entity_id == self._reverse_entity() and "reverse" not in self.overrides:
             new = event.data["new_state"]
             on = to_bool(new.state) if new else None
@@ -547,6 +569,9 @@ class HeadunitBridge:
             self.hass.async_create_task(self.async_agent_status())
             self.hass.async_create_task(self.async_agent_health())
             self.hass.async_create_task(self.async_agent_updates())
+            if self.radio_visible:
+                # Agent/LIVI neu gestartet? Overlay regelmäßig erneut schicken
+                self.hass.async_create_task(self.async_radio_update())
 
     # --- Rückwärtsgang -> camview --------------------------------------------
     @callback
@@ -871,6 +896,103 @@ class HeadunitBridge:
 
     async def async_view_hide(self) -> bool:
         return await self._agent("POST", "/view/hide") is not None
+
+    # --- Funk-Overlay (HA-HAM-Hotspot) ------------------------------------------
+    def radio_entities(self) -> dict[str, str]:
+        """TS1/TS2 aktueller und letzter Anrufer aus dem Präfix (wie beim Caller Board)."""
+        prefix = (self._opts.get(CONF_RADIO_PREFIX) or DEFAULT_RADIO_PREFIX).strip()
+        return {
+            f"ts{n}_{state}": f"{prefix}_ts{n}_{state}_caller"
+            for n in (1, 2) for state in ("current", "last")
+        }
+
+    @property
+    def radio_on(self) -> bool:
+        return bool(self.learned.get("radio_on"))
+
+    def _call(self, entity_id: str) -> dict[str, Any] | None:
+        state = self.hass.states.get(entity_id)
+        if state is None or state.state in ("unknown", "unavailable", "", "None"):
+            return None
+        call = {k: state.attributes.get(k) for k in RADIO_FIELDS}
+        call["callsign"] = call["callsign"] or state.state
+        return {k: v for k, v in call.items() if v not in (None, "")}
+
+    def radio_data(self) -> dict[str, Any]:
+        ents = self.radio_entities()
+        return {
+            "position": self._opts.get(CONF_RADIO_POSITION, DEFAULT_RADIO_POSITION),
+            "opacity": float(self._opts.get(CONF_RADIO_OPACITY, DEFAULT_RADIO_OPACITY)),
+            "slots": [
+                {"slot": n, "current": self._call(ents[f"ts{n}_current"]),
+                 "last": self._call(ents[f"ts{n}_last"])}
+                for n in (1, 2)
+            ],
+        }
+
+    async def async_radio_set(self, on: bool) -> None:
+        """Schalter „Funk-Overlay“."""
+        self._learn("radio_on", on)
+        if on:
+            await self.async_radio_update()
+        else:
+            await self._radio_hide()
+        self._notify()
+
+    @callback
+    def _schedule_radio(self) -> None:
+        if self._radio_cancel is None:
+            @callback
+            def _run(_now: datetime) -> None:
+                self._radio_cancel = None
+                self.hass.async_create_task(self.async_radio_update())
+            self._radio_cancel = async_call_later(self.hass, PUSH_COALESCE_S, _run)
+
+    async def async_radio_update(self) -> None:
+        """Overlay zeigen bzw. aktualisieren; im Automatik-Modus nur bei aktivem Ruf
+        (plus Nachlauf)."""
+        if not (self.radio_on and self.agent_enabled):
+            return
+        data = self.radio_data()
+        active = any(s["current"] for s in data["slots"])
+        if self._opts.get(CONF_RADIO_AUTO):
+            hold = float(self._opts.get(CONF_RADIO_HOLD, DEFAULT_RADIO_HOLD))
+            if active:
+                self._radio_last_active = time.monotonic()
+                if self._radio_hold_cancel:
+                    self._radio_hold_cancel()
+                    self._radio_hold_cancel = None
+            elif time.monotonic() - self._radio_last_active >= hold:
+                await self._radio_hide()
+                return
+            elif self._radio_hold_cancel is None:
+                @callback
+                def _expire(_now: datetime) -> None:
+                    self._radio_hold_cancel = None
+                    self.hass.async_create_task(self.async_radio_update())
+                wait = hold - (time.monotonic() - self._radio_last_active)
+                self._radio_hold_cancel = async_call_later(self.hass, max(wait, 0.5), _expire)
+        try:
+            ok = await self._agent("POST", "/overlay", data) is not None
+        except ValueError as err:
+            _LOGGER.warning("Funk-Overlay: %s", err)
+            ok = False
+        if ok != self.radio_visible:
+            self.radio_visible = ok
+            self._notify()
+
+    async def _radio_hide(self) -> None:
+        if self._radio_hold_cancel:
+            self._radio_hold_cancel()
+            self._radio_hold_cancel = None
+        if self.agent_enabled and self.radio_visible:
+            try:
+                await self._agent("POST", "/overlay/hide")
+            except ValueError:
+                pass
+        if self.radio_visible:
+            self.radio_visible = False
+            self._notify()
 
     # --- Ein/Aus -----------------------------------------------------------------
     async def async_power(self, action: str) -> bool:

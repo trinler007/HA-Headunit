@@ -19,6 +19,16 @@ from homeassistant.helpers import selector
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
 
 from .const import (
+    CONF_RADIO_AUTO,
+    CONF_RADIO_HOLD,
+    CONF_RADIO_OPACITY,
+    CONF_RADIO_POSITION,
+    CONF_RADIO_PREFIX,
+    DEFAULT_RADIO_HOLD,
+    DEFAULT_RADIO_OPACITY,
+    DEFAULT_RADIO_POSITION,
+    DEFAULT_RADIO_PREFIX,
+    RADIO_POSITIONS,
     CONF_AGENT_ENABLED,
     CONF_AGENT_PORT,
     CONF_AGENT_TOKEN,
@@ -131,7 +141,7 @@ class HeadunitOptionsFlow(OptionsFlow):
         self._opts: dict[str, Any] = {}
 
     async def async_step_init(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
-        return self.async_show_menu(step_id="init", menu_options=["general", "vehicle", "tires", "doors", "telltales", "gps", "camview", "agent"])
+        return self.async_show_menu(step_id="init", menu_options=["general", "vehicle", "tires", "doors", "telltales", "gps", "camview", "agent", "radio"])
 
     def _current(self) -> dict[str, Any]:
         return {**self.config_entry.options, **self._opts}
@@ -277,6 +287,40 @@ class HeadunitOptionsFlow(OptionsFlow):
                 schema, {CONF_CAMVIEW_TOKEN: cur.get(CONF_CAMVIEW_TOKEN)}
             ),
         )
+
+    async def async_step_radio(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
+        keys = [CONF_RADIO_PREFIX, CONF_RADIO_POSITION, CONF_RADIO_OPACITY, CONF_RADIO_AUTO,
+                CONF_RADIO_HOLD]
+        if user_input is not None:
+            return self._save(user_input, keys)
+        cur = self._current()
+        schema = vol.Schema(
+            {
+                vol.Required(CONF_RADIO_PREFIX, default=cur.get(CONF_RADIO_PREFIX, DEFAULT_RADIO_PREFIX)): str,
+                vol.Required(
+                    CONF_RADIO_POSITION, default=cur.get(CONF_RADIO_POSITION, DEFAULT_RADIO_POSITION)
+                ): selector.SelectSelector(
+                    selector.SelectSelectorConfig(
+                        options=list(RADIO_POSITIONS), translation_key=CONF_RADIO_POSITION,
+                        mode=selector.SelectSelectorMode.LIST,
+                    )
+                ),
+                vol.Required(
+                    CONF_RADIO_OPACITY, default=cur.get(CONF_RADIO_OPACITY, DEFAULT_RADIO_OPACITY)
+                ): selector.NumberSelector(
+                    selector.NumberSelectorConfig(min=0.2, max=1.0, step=0.05,
+                                                  mode=selector.NumberSelectorMode.SLIDER)
+                ),
+                vol.Required(CONF_RADIO_AUTO, default=cur.get(CONF_RADIO_AUTO, False)): bool,
+                vol.Required(
+                    CONF_RADIO_HOLD, default=cur.get(CONF_RADIO_HOLD, DEFAULT_RADIO_HOLD)
+                ): selector.NumberSelector(
+                    selector.NumberSelectorConfig(min=0, max=600, step=5, unit_of_measurement="s",
+                                                  mode=selector.NumberSelectorMode.BOX)
+                ),
+            }
+        )
+        return self.async_show_form(step_id="radio", data_schema=schema)
 
     async def async_step_agent(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
         keys = [CONF_AGENT_ENABLED, CONF_AGENT_PORT, CONF_AGENT_TOKEN, CONF_VIEW_PATH,
