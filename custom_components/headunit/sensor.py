@@ -149,6 +149,7 @@ class GpsSensor(SensorEntity):
     _unrecorded_attributes = frozenset({
         "source_age_s", "last_sent_age_s", "lat", "lng", "accuracy_m", "satellites",
         "speed_ms", "teltonika_fixes", "tracker_updates", "sent", "repeats",
+        "push_last_ms", "push_max_ms", "push_merged", "push_timeouts", "push_waiting",
     })
 
     def __init__(self, bridge: HeadunitBridge, entry: HeadunitConfigEntry) -> None:

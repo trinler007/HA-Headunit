@@ -87,6 +87,30 @@ _LOGGER = logging.getLogger(__name__)
 GPS_FIX_KEYS = ("lat", "lng", "accuracyM", "alt", "speedMs", "heading")
 
 
+# Felder, die nicht zusammengefasst werden dürfen: jede Taste bzw. jeder Seitenwechsel
+# zählt einzeln (z. B. path "/-" und danach "/camera")
+_EVENT_FIELDS = ("key", "path")
+
+
+class _Batch:
+    """Wartende Telemetrie-Anfrage; weitere Patches werden hineingemischt."""
+
+    def __init__(self, patch: dict[str, Any]) -> None:
+        self.patch: dict[str, Any] = dict(patch)
+        self.keepalive = False
+        self.waiters: list[asyncio.Future[bool]] = []
+
+    def can_take(self, patch: dict[str, Any]) -> bool:
+        return not any(f in patch and f in self.patch for f in _EVENT_FIELDS)
+
+    def merge(self, patch: dict[str, Any]) -> None:
+        for k, v in patch.items():
+            old = self.patch.get(k)
+            if k != "gps" and isinstance(v, dict) and isinstance(old, dict):
+                self.patch[k] = {**old, **v}      # Reifen, Warnleuchten, Türen …
+            else:
+                self.patch[k] = v                 # gps: immer der neueste Fix komplett
+
 class HeadunitBridge:
     """Beobachtet die zugeordneten Entitäten und schickt Änderungen an LIVI."""
 
@@ -98,7 +122,11 @@ class HeadunitBridge:
         self._flush_cancel: CALLBACK_TYPE | None = None
         self._unsubs: list[CALLBACK_TYPE] = []
         self._hide_cancel: CALLBACK_TYPE | None = None
-        self._lock = asyncio.Lock()
+        # Sendewarteschlange: nie mehr als eine Anfrage gleichzeitig an LIVI; was sich
+        # währenddessen ansammelt, geht zusammengefasst als nächste Anfrage raus
+        self._batches: list[_Batch] = []
+        self._sender: asyncio.Task | None = None
+        self.push_stats: dict[str, Any] = {"last_ms": None, "max_ms": 0, "merged": 0, "timeouts": 0}
         # GPS: letzte Live-Position aus HA-Teltonika, zuletzt gesendete Position
         self._gps_live: dict[str, Any] | None = None
         self._gps_live_at = 0.0
@@ -250,6 +278,13 @@ class HeadunitBridge:
         for cancel in (self._flush_cancel, self._hide_cancel):
             if cancel:
                 cancel()
+        if self._sender is not None and not self._sender.done():
+            self._sender.cancel()
+        for batch in self._batches:
+            for fut in batch.waiters:
+                if not fut.done():
+                    fut.set_result(False)
+        self._batches.clear()
 
     @callback
     def add_listener(self, cb: Callable[[], None]) -> CALLBACK_TYPE:
@@ -436,6 +471,12 @@ class HeadunitBridge:
             "satellites": last.get("satellites"),
             "speed_ms": last.get("speedMs"),
             **self.gps_stats,
+            # Telemetrie allgemein: Antwortzeit von LIVI, zusammengefasste Anfragen
+            "push_last_ms": self.push_stats["last_ms"],
+            "push_max_ms": self.push_stats["max_ms"],
+            "push_merged": self.push_stats["merged"],
+            "push_timeouts": self.push_stats["timeouts"],
+            "push_waiting": len(self._batches),
         }
 
     # --- Tasten und Lautstärke ----------------------------------------------
@@ -537,26 +578,68 @@ class HeadunitBridge:
         return await self.async_push(self.snapshot(), keepalive=True)
 
     async def async_push(self, patch: dict[str, Any], keepalive: bool = False) -> bool:
-        """Ein Patch an LIVI. Leerer Patch nur als Erreichbarkeitsprüfung."""
+        """Ein Patch an LIVI. Leerer Patch nur als Erreichbarkeitsprüfung.
+
+        Anfragen werden nicht gestapelt: Ist gerade eine unterwegs, wird der Patch mit
+        den übrigen wartenden zusammengeführt (neuere Werte gewinnen). So entsteht kein
+        Rückstau, wenn LIVI langsam antwortet – sonst kämen Schalterbefehle erst Minuten
+        später an, weil vor ihnen jede GPS-Position einzeln abgearbeitet würde.
+        """
         if not patch and not keepalive:
             return True
-        async with self._lock:
-            sent_gps = None
-            if isinstance(patch.get("gps"), dict):
-                original = patch["gps"]
-                sent_gps = self._unique_gps(original)
-                patch = {**patch, "gps": sent_gps}
+        fut: asyncio.Future[bool] = self.hass.loop.create_future()
+        last = self._batches[-1] if self._batches else None
+        if last is not None and last.can_take(patch):
+            last.merge(patch)
+            self.push_stats["merged"] += 1
+        else:
+            last = _Batch(patch)
+            self._batches.append(last)
+        last.keepalive |= keepalive
+        last.waiters.append(fut)
+        if self._sender is None or self._sender.done():
+            self._sender = self.hass.async_create_background_task(
+                self._send_loop(), "headunit telemetry sender"
+            )
+        return await fut
+
+    async def _send_loop(self) -> None:
+        while self._batches:
+            batch = self._batches.pop(0)
             try:
-                async with self._session.post(
-                    self.telemetry_url,
-                    json=patch,
-                    timeout=aiohttp.ClientTimeout(total=HTTP_TIMEOUT_S),
-                ) as resp:
-                    ok = resp.status < 300
-                    self.last_error = None if ok else f"HTTP {resp.status}"
-            except (aiohttp.ClientError, TimeoutError) as err:
+                ok = await self._send(batch.patch, batch.keepalive)
+            except Exception:  # noqa: BLE001 - Wartende nie hängen lassen
+                _LOGGER.exception("Senden an LIVI fehlgeschlagen")
                 ok = False
-                self.last_error = str(err) or type(err).__name__
+            for fut in batch.waiters:
+                if not fut.done():
+                    fut.set_result(ok)
+
+    async def _send(self, patch: dict[str, Any], keepalive: bool) -> bool:
+        sent_gps = None
+        if isinstance(patch.get("gps"), dict):
+            original = patch["gps"]
+            sent_gps = self._unique_gps(original)
+            patch = {**patch, "gps": sent_gps}
+        t0 = time.monotonic()
+        try:
+            async with self._session.post(
+                self.telemetry_url,
+                json=patch,
+                timeout=aiohttp.ClientTimeout(total=HTTP_TIMEOUT_S),
+            ) as resp:
+                ok = resp.status < 300
+                self.last_error = None if ok else f"HTTP {resp.status}"
+        except (aiohttp.ClientError, TimeoutError) as err:
+            ok = False
+            self.last_error = str(err) or type(err).__name__
+            if isinstance(err, TimeoutError):
+                self.push_stats["timeouts"] += 1
+        ms = round((time.monotonic() - t0) * 1000)
+        self.push_stats["last_ms"] = ms
+        self.push_stats["max_ms"] = max(self.push_stats["max_ms"], ms)
+        if ms > 1000:
+            _LOGGER.debug("LIVI antwortet langsam: %s ms", ms)
         was = self.available
         self.available = ok
         if ok:
@@ -570,7 +653,7 @@ class HeadunitBridge:
             _LOGGER.info("LIVI wieder erreichbar")
             if not keepalive:
                 # LIVI war weg (Neustart?) – kompletten Stand nachschieben
-                await self.async_push_snapshot()
+                self.hass.async_create_task(self.async_push_snapshot())
         elif not ok and was is not False:
             _LOGGER.info("LIVI nicht erreichbar: %s", self.last_error)
         if was != ok or keepalive:

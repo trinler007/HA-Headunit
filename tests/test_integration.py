@@ -646,3 +646,45 @@ async def test_new_camview_layout_appears_without_reload(hass, aioclient_mock):
     await hass.async_block_till_done()
     assert len(hass.states.async_all("switch")) == n + 1
     assert entry.runtime_data.layouts["umsicht"] == [5, 2, 3, 4]
+
+
+async def test_slow_livi_no_backlog(hass, aioclient_mock):
+    """LIVI antwortet langsam: GPS-Flut darf Schalterbefehle nicht minutenlang aufstauen."""
+    from homeassistant.helpers.dispatcher import async_dispatcher_send
+    await _setup(hass, aioclient_mock, {"gps_teltonika": True, "gps_repeat": False})
+    bridge = hass.config_entries.async_entries("headunit")[0].runtime_data
+    aioclient_mock.clear_requests()
+
+    from pytest_homeassistant_custom_component.test_util.aiohttp import AiohttpClientMockResponse
+
+    async def slow_ok(method, url, data):
+        await asyncio.sleep(0.3)
+        return AiohttpClientMockResponse(method, url, status=204)
+    aioclient_mock.post(URL, side_effect=slow_ok)
+
+    tasks = []
+    for i in range(30):
+        fix = {"latitude": 47.7 + i * 1e-5, "longitude": 10.3, "accuracy": 1.0, "fix_status": 1}
+        async_dispatcher_send(hass, "teltonika_gps_fix", "router", fix)
+        tasks.append(hass.async_create_task(bridge.async_push({"gps": {"lat": 1.0 + i, "lng": 2.0}})))
+    tasks.append(hass.async_create_task(bridge.async_set_override("nightMode", True)))
+    await asyncio.wait_for(asyncio.gather(*tasks), timeout=3)
+    await _settle(hass)
+    bodies = _bodies(aioclient_mock)
+    assert len(bodies) <= 4                      # zusammengefasst statt 30+ Einzelanfragen
+    assert any(b.get("nightMode") is True for b in bodies)
+    assert bridge.push_stats["merged"] > 0 and not bridge._batches
+
+
+async def test_keys_and_paths_are_not_merged(hass, aioclient_mock):
+    await _setup(hass, aioclient_mock, {})
+    bridge = hass.config_entries.async_entries("headunit")[0].runtime_data
+    aioclient_mock.clear_requests()
+    aioclient_mock.post(URL, status=204)
+    await asyncio.gather(
+        bridge.async_press_key("next"), bridge.async_press_key("next"),
+        bridge.async_push({"path": "/-"}), bridge.async_push({"path": "/camera"}),
+    )
+    bodies = _bodies(aioclient_mock)
+    assert [b.get("key") for b in bodies if "key" in b] == ["next", "next"]
+    assert [b["path"] for b in bodies if "path" in b] == ["/-", "/camera"]
