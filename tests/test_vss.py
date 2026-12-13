@@ -95,3 +95,12 @@ def test_pin_matches_livi_format():
                                          serialization.PublicFormat.SubjectPublicKeyInfo)
     expect = "sha256//" + base64.b64encode(hashlib.sha256(spki).digest()).decode()
     assert pin_of_der(cert.public_bytes(serialization.Encoding.DER)) == expect
+
+
+def test_viss_value_is_text():
+    from custom_components.headunit.viss import viss_value
+    assert viss_value(40) == "40"
+    assert viss_value(40.0) == "40"
+    assert viss_value(55.5) == "55.5"
+    assert viss_value(True) == "true"
+    assert viss_value("playPause") == "playPause"

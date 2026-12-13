@@ -26,6 +26,19 @@ DEFAULT_PORT = 6443
 FEED = "/_livi/feed"
 
 
+def viss_value(value: Any) -> Any:
+    """VISS erwartet bei set jeden Wert als Text: 40 → "40", True → "true"."""
+    if isinstance(value, bool):
+        return "true" if value else "false"
+    if isinstance(value, float) and value.is_integer():
+        return str(int(value))
+    if isinstance(value, (int, float)):
+        return str(value)
+    if isinstance(value, (list, tuple)):
+        return [viss_value(v) for v in value]
+    return value
+
+
 class PinMismatch(aiohttp.ClientError):
     """Zertifikat von LIVI passt nicht zum erwarteten Pin."""
 
@@ -124,7 +137,7 @@ class VissClient:
 
     async def set_many(self, values: dict[str, Any]) -> bool:
         """LIVIs eigene Signale (Scope actuate) in einer Anfrage."""
-        data = {"data": [{"path": p, "value": v} for p, v in values.items()]}
+        data = {"data": [{"path": p, "value": viss_value(v)} for p, v in values.items()]}
         status, body = await self._request("POST", "/", data)
         if status < 300:
             return True

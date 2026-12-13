@@ -814,6 +814,12 @@ async def test_livi_api_v11(hass, aioclient_mock, monkeypatch):
     await bridge.async_read_volume()
     assert bridge.volume == 0.35
 
+    # Zahlen gehen bei set als VISS-Text
+    await bridge.async_set_volume(0.4)
+    await _settle(hass)
+    sets = [c for c in aioclient_mock.mock_calls if str(c[1]) == f"{LIVI}/"]
+    assert {"path": "Vehicle.Cabin.Infotainment.Media.Volume", "value": "40"} in sets[-1][2]["data"]
+
 
 async def test_livi_api_falls_back_to_v10(hass, aioclient_mock):
     aioclient_mock.get(f"{AGENT}/status", json={"toasts": {}, "view": {"visible": False}})
