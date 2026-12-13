@@ -225,7 +225,8 @@ DEFAULT_RADIO_WIDTH: Final = 100
 RADIO_POSITIONS: Final = ("top", "bottom")
 # Attribute eines Rufs, die an den Agent gehen
 RADIO_FIELDS: Final = (
-    "callsign", "name", "country", "country_code", "talkgroup", "duration",
+    "callsign", "name", "country", "country_code", "talkgroup", "talkgroup_id",
+    "talkgroup_name", "duration",
     "ber", "loss", "timestamp", "source",
 )
 

@@ -705,7 +705,8 @@ def _agent_calls(aioclient_mock, path):
 async def test_radio_overlay(hass, aioclient_mock):
     hass.states.async_set("sensor.dmr_hotspot_ts1_current_caller", "DG5NEK", {
         "callsign": "DG5NEK", "name": "Heribert", "country": "Germany", "country_code": "DE",
-        "talkgroup": "TG 262", "timestamp": "2026-12-12T18:57:02+00:00", "slot": 1})
+        "talkgroup": "TG 262", "talkgroup_id": 262, "talkgroup_name": "Deutschland",
+        "timestamp": "2026-12-12T18:57:02+00:00", "slot": 1})
     hass.states.async_set("sensor.dmr_hotspot_ts1_last_caller", "DL1ABC", {"callsign": "DL1ABC", "name": "Klaus"})
     hass.states.async_set("sensor.dmr_hotspot_ts2_current_caller", "unknown")
     hass.states.async_set("sensor.dmr_hotspot_ts2_last_caller", "OE7ABH", {"callsign": "OE7ABH", "duration": "1.6"})
@@ -724,6 +725,7 @@ async def test_radio_overlay(hass, aioclient_mock):
     assert data["position"] == "bottom" and data["opacity"] == 0.75 and data["width_pct"] == 70
     ts1, ts2 = data["slots"]
     assert ts1["current"]["callsign"] == "DG5NEK" and ts1["current"]["country_code"] == "DE"
+    assert ts1["current"]["talkgroup_name"] == "Deutschland" and ts1["current"]["talkgroup_id"] == 262
     assert ts1["last"] == {"callsign": "DL1ABC", "name": "Klaus"}
     assert ts2["current"] is None and ts2["last"]["duration"] == "1.6"
     assert hass.states.get(sw).state == "on" and hass.states.get(sw).attributes["visible"] is True
