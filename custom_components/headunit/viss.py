@@ -2,11 +2,15 @@
 
 LIVI erzeugt sein Zertifikat bei jedem Start neu (selbst signiert), der Schlüssel bleibt.
 Vertraut wird deshalb über den Pin (sha256 des öffentlichen Schlüssels), wie bei
-`livi-core api --pin`. Jede Antwort wird gegen den Pin geprüft.
+`livi-core api --pin`: Ein eigener TLS-Handshake holt das Zertifikat und prüft den Pin;
+danach sichert aiohttp jede Verbindung über den Fingerabdruck genau dieses Zertifikats
+ab. Startet LIVI neu (neues Zertifikat), schlägt der Fingerabdruck fehl, und der Pin
+wird erneut geprüft.
 """
 
 from __future__ import annotations
 
+import asyncio
 import base64
 import hashlib
 import logging
@@ -48,25 +52,52 @@ class VissClient:
         self.pin = pin
         self._timeout = aiohttp.ClientTimeout(total=timeout)
         self.refused: list[str] = []
+        self._fingerprint: aiohttp.Fingerprint | None = None
 
-    def _check_pin(self, resp: aiohttp.ClientResponse) -> None:
-        conn = resp.connection
-        sslobj = conn.transport.get_extra_info("ssl_object") if conn and conn.transport else None
-        der = sslobj.getpeercert(binary_form=True) if sslobj else None
+    async def async_trust(self) -> None:
+        """Zertifikat holen, gegen den Pin prüfen, Fingerabdruck für aiohttp merken."""
+        host, port = self.base.removeprefix("https://").rsplit(":", 1)
+        reader, writer = await asyncio.wait_for(
+            asyncio.open_connection(host.strip("[]"), int(port), ssl=self._ssl,
+                                    server_hostname=host.strip("[]")),
+            timeout=self._timeout.total,
+        )
+        try:
+            sslobj = writer.get_extra_info("ssl_object")
+            der = sslobj.getpeercert(binary_form=True) if sslobj else None
+        finally:
+            writer.close()
+            try:
+                await writer.wait_closed()
+            except (OSError, ConnectionError):
+                pass
         if not der:
             raise PinMismatch("kein Zertifikat von LIVI")
         got = pin_of_der(der)
         if got != self.pin:
             raise PinMismatch(f"Zertifikat passt nicht zum Pin ({got})")
+        self._fingerprint = aiohttp.Fingerprint(hashlib.sha256(der).digest())
 
     async def _request(self, method: str, path: str, data: Any = None,
                        auth: bool = True) -> tuple[int, Any]:
+        for attempt in (1, 2):
+            if self._fingerprint is None:
+                await self.async_trust()
+            try:
+                return await self._do(method, path, data, auth)
+            except aiohttp.ServerFingerprintMismatch:
+                # LIVI neu gestartet: neues Zertifikat – Pin erneut prüfen, einmal wiederholen
+                self._fingerprint = None
+                if attempt == 2:
+                    raise
+        raise AssertionError("unreachable")
+
+    async def _do(self, method: str, path: str, data: Any, auth: bool) -> tuple[int, Any]:
         headers = {"Authorization": f"Bearer {self.token}"} if auth else {}
         async with self._session.request(
             method, self.base + path, json=data, headers=headers,
-            ssl=self._ssl, timeout=self._timeout,
+            ssl=self._fingerprint, timeout=self._timeout,
         ) as resp:
-            self._check_pin(resp)
             try:
                 body = await resp.json(content_type=None)
             except (ValueError, aiohttp.ContentTypeError):

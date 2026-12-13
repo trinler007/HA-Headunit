@@ -777,7 +777,9 @@ async def test_radio_overlay_auto_mode(hass, aioclient_mock):
 
 async def test_livi_api_v11(hass, aioclient_mock, monkeypatch):
     from custom_components.headunit import viss as viss_mod
-    monkeypatch.setattr(viss_mod.VissClient, "_check_pin", lambda self, resp: None)
+    async def _trusted(self):
+        return None
+    monkeypatch.setattr(viss_mod.VissClient, "async_trust", _trusted)
     LIVI = "https://hu.local:6443"
     aioclient_mock.get(f"{AGENT}/livi/credentials", json={
         "api": "viss", "port": 6443, "token": "a.b.c", "pin": "sha256//X=", "expires": 1})
