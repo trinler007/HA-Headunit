@@ -19,6 +19,28 @@ from homeassistant.helpers import selector
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
 
 from .const import (
+    CONF_PANEL_CALLBACK,
+    CONF_PANEL_INFO,
+    CONF_PANEL_LAYOUT,
+    CONF_PANEL_LEVEL,
+    CONF_PANEL_LEVEL_LABEL,
+    CONF_PANEL_LOCK_SPEED,
+    CONF_PANEL_POWER,
+    CONF_PANEL_POWER_LABEL,
+    CONF_PANEL_POWER_OFF,
+    CONF_PANEL_SIDE,
+    CONF_PANEL_TITLE,
+    CONF_PANEL_VALVE,
+    CONF_PANEL_VALVE_LABEL,
+    CONF_PANEL_WARN,
+    DEFAULT_PANEL_LAYOUT,
+    DEFAULT_PANEL_LEVEL_LABEL,
+    DEFAULT_PANEL_LOCK_SPEED,
+    DEFAULT_PANEL_POWER_LABEL,
+    DEFAULT_PANEL_TITLE,
+    DEFAULT_PANEL_VALVE_LABEL,
+    DEFAULT_PANEL_WARN,
+    PANEL_SIDES,
     CONF_LIVI_API,
     CONF_LIVI_PIN,
     CONF_LIVI_TOKEN,
@@ -147,7 +169,7 @@ class HeadunitOptionsFlow(OptionsFlow):
         self._opts: dict[str, Any] = {}
 
     async def async_step_init(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
-        return self.async_show_menu(step_id="init", menu_options=["general", "vehicle", "tires", "doors", "telltales", "gps", "camview", "agent", "radio", "api"])
+        return self.async_show_menu(step_id="init", menu_options=["general", "vehicle", "tires", "doors", "telltales", "gps", "camview", "agent", "radio", "panel", "api"])
 
     def _current(self) -> dict[str, Any]:
         return {**self.config_entry.options, **self._opts}
@@ -360,6 +382,48 @@ class HeadunitOptionsFlow(OptionsFlow):
             }
         )
         return self.async_show_form(step_id="radio", data_schema=schema)
+
+    async def async_step_panel(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
+        keys = [CONF_PANEL_LAYOUT, CONF_PANEL_TITLE, CONF_PANEL_LEVEL, CONF_PANEL_LEVEL_LABEL,
+                CONF_PANEL_WARN, CONF_PANEL_VALVE, CONF_PANEL_VALVE_LABEL, CONF_PANEL_POWER,
+                CONF_PANEL_POWER_LABEL, CONF_PANEL_POWER_OFF, CONF_PANEL_INFO, CONF_PANEL_SIDE,
+                CONF_PANEL_LOCK_SPEED, CONF_PANEL_CALLBACK]
+        if user_input is not None:
+            return self._save(user_input, keys)
+        cur = self._current()
+        text = selector.TextSelector()
+        schema = vol.Schema(
+            {
+                vol.Required(CONF_PANEL_LAYOUT, default=cur.get(CONF_PANEL_LAYOUT, DEFAULT_PANEL_LAYOUT)): str,
+                vol.Optional(CONF_PANEL_TITLE, default=cur.get(CONF_PANEL_TITLE, DEFAULT_PANEL_TITLE)): text,
+                vol.Optional(CONF_PANEL_LEVEL): selector.EntitySelector(
+                    selector.EntitySelectorConfig(domain="sensor")),
+                vol.Optional(CONF_PANEL_LEVEL_LABEL, default=cur.get(CONF_PANEL_LEVEL_LABEL, DEFAULT_PANEL_LEVEL_LABEL)): text,
+                vol.Required(CONF_PANEL_WARN, default=cur.get(CONF_PANEL_WARN, DEFAULT_PANEL_WARN)):
+                    selector.NumberSelector(selector.NumberSelectorConfig(
+                        min=0, max=100, step=5, unit_of_measurement="%", mode=selector.NumberSelectorMode.BOX)),
+                vol.Optional(CONF_PANEL_VALVE): selector.EntitySelector(
+                    selector.EntitySelectorConfig(domain=["valve", "switch"])),
+                vol.Optional(CONF_PANEL_VALVE_LABEL, default=cur.get(CONF_PANEL_VALVE_LABEL, DEFAULT_PANEL_VALVE_LABEL)): text,
+                vol.Optional(CONF_PANEL_POWER): selector.EntitySelector(
+                    selector.EntitySelectorConfig(domain=["switch", "input_boolean"])),
+                vol.Optional(CONF_PANEL_POWER_LABEL, default=cur.get(CONF_PANEL_POWER_LABEL, DEFAULT_PANEL_POWER_LABEL)): text,
+                vol.Required(CONF_PANEL_POWER_OFF, default=cur.get(CONF_PANEL_POWER_OFF, 0)):
+                    selector.NumberSelector(selector.NumberSelectorConfig(
+                        min=0, max=600, step=1, unit_of_measurement="s", mode=selector.NumberSelectorMode.BOX)),
+                vol.Optional(CONF_PANEL_INFO): selector.EntitySelector(
+                    selector.EntitySelectorConfig(domain="sensor", multiple=True)),
+                vol.Required(CONF_PANEL_SIDE, default=cur.get(CONF_PANEL_SIDE, "right")):
+                    selector.SelectSelector(selector.SelectSelectorConfig(
+                        options=list(PANEL_SIDES), translation_key=CONF_PANEL_SIDE,
+                        mode=selector.SelectSelectorMode.LIST)),
+                vol.Required(CONF_PANEL_LOCK_SPEED, default=cur.get(CONF_PANEL_LOCK_SPEED, DEFAULT_PANEL_LOCK_SPEED)):
+                    selector.NumberSelector(selector.NumberSelectorConfig(
+                        min=0, max=50, step=1, unit_of_measurement="km/h", mode=selector.NumberSelectorMode.BOX)),
+                vol.Optional(CONF_PANEL_CALLBACK): text,
+            }
+        )
+        return self.async_show_form(step_id="panel", data_schema=self.add_suggested_values_to_schema(schema, cur))
 
     async def async_step_agent(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
         keys = [CONF_AGENT_ENABLED, CONF_AGENT_PORT, CONF_AGENT_TOKEN, CONF_VIEW_PATH,

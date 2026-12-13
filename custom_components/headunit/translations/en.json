@@ -33,7 +33,8 @@
           "camview": "Cameras (camview)",
           "agent": "Notifications & vehicle view",
           "radio": "Radio overlay",
-          "api": "LIVI API"
+          "api": "LIVI API",
+          "panel": "Control panel (camera page)"
         }
       },
       "vehicle": {
@@ -195,6 +196,26 @@
           "livi_api": "API",
           "livi_token": "Token (provide + actuate)",
           "livi_pin": "Pin (sha256//…)"
+        }
+      },
+      "panel": {
+        "title": "Control panel (camera page)",
+        "description": "Touch panel at the side of LIVI's camera page, e.g. for dumping tanks (needs the agent). It appears while the given camview layout is shown via its switch. The agent reports taps to HA through a local webhook; at or above the lock speed nothing is executed.",
+        "data": {
+          "panel_layout": "camview layout that shows the panel",
+          "panel_title": "Title",
+          "panel_level": "Tank level (%)",
+          "panel_level_label": "Tank level label",
+          "panel_warn": "Level red from",
+          "panel_valve": "Valve (valve or switch)",
+          "panel_valve_label": "Valve label",
+          "panel_power": "Valve power supply (switch)",
+          "panel_power_label": "Power supply label",
+          "panel_power_off": "Turn power off again after (0 = never)",
+          "panel_info": "Additional displays (read-only; % as bar)",
+          "panel_side": "Side",
+          "panel_lock_speed": "Locked from (0 = never)",
+          "panel_callback": "HA address for callbacks (empty = HA's internal URL, e.g. http://192.168.104.1:8123)"
         }
       }
     },
@@ -521,6 +542,12 @@
         "auto": "Automatic",
         "v10": "Up to 10.x (HTTP :4000)",
         "v11": "From v11 (VISS :6443)"
+      }
+    },
+    "panel_side": {
+      "options": {
+        "right": "right",
+        "left": "left"
       }
     }
   }

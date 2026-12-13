@@ -33,7 +33,8 @@
           "camview": "Kameras (camview)",
           "agent": "Meldungen & Fahrzeugansicht",
           "radio": "Funk-Overlay",
-          "api": "LIVI-API"
+          "api": "LIVI-API",
+          "panel": "Steuerpanel (Kameraseite)"
         }
       },
       "vehicle": {
@@ -195,6 +196,26 @@
           "livi_api": "API",
           "livi_token": "Token (provide + actuate)",
           "livi_pin": "Pin (sha256//…)"
+        }
+      },
+      "panel": {
+        "title": "Steuerpanel (Kameraseite)",
+        "description": "Bedienfläche seitlich über LIVIs Kameraseite, z. B. für die Entsorgung (braucht den Agent). Sie erscheint, solange per Schalter das angegebene camview-Layout gezeigt wird. Tippen meldet der Agent über einen lokalen Webhook an HA; ab der Sperrgeschwindigkeit wird nichts ausgeführt.",
+        "data": {
+          "panel_layout": "camview-Layout, mit dem das Panel erscheint",
+          "panel_title": "Überschrift",
+          "panel_level": "Füllstand (%)",
+          "panel_level_label": "Bezeichnung Füllstand",
+          "panel_warn": "Füllstand rot ab",
+          "panel_valve": "Ventil (valve oder switch)",
+          "panel_valve_label": "Bezeichnung Ventil",
+          "panel_power": "Stromversorgung der Ventile (switch)",
+          "panel_power_label": "Bezeichnung Stromversorgung",
+          "panel_power_off": "Strom automatisch wieder aus nach (0 = nie)",
+          "panel_info": "Weitere Anzeigen (nur lesend; % als Balken)",
+          "panel_side": "Seite",
+          "panel_lock_speed": "Gesperrt ab (0 = nie)",
+          "panel_callback": "HA-Adresse für Rückmeldungen (leer = interne URL von HA, z. B. http://192.168.104.1:8123)"
         }
       }
     },
@@ -521,6 +542,12 @@
         "auto": "Automatisch",
         "v10": "Bis 10.x (HTTP :4000)",
         "v11": "Ab v11 (VISS :6443)"
+      }
+    },
+    "panel_side": {
+      "options": {
+        "right": "rechts",
+        "left": "links"
       }
     }
   }

@@ -26,6 +26,7 @@ from homeassistant.helpers.event import (
     async_track_time_interval,
 )
 
+from .panel import ControlPanel
 from .const import (
     API_RECHECK_S,
     API_REFRESH_S,
@@ -194,6 +195,8 @@ class HeadunitBridge:
         # stehen und überdauert HA-Neustarts (gespeichert)
         self.updates: dict[str, Any] | None = None
         self.update_job: dict[str, Any] | None = None
+        # Steuerpanel über der Kameraseite (Agent), z. B. Entsorgung
+        self.panel = ControlPanel(hass, self)
 
     # --- Konfiguration ------------------------------------------------------
     @property
@@ -407,8 +410,10 @@ class HeadunitBridge:
                 )
             )
         self.hass.async_create_task(self._recheck_then_snapshot())
+        await self.panel.async_start()
 
     async def async_stop(self) -> None:
+        await self.panel.async_stop()
         for unsub in self._unsubs:
             unsub()
         self._unsubs.clear()
@@ -662,6 +667,8 @@ class HeadunitBridge:
                 self._pending[block] = values
         if entity_id in self.radio_entities().values() and self.radio_on:
             self._schedule_radio()
+        if self.panel.visible and entity_id == self._field_map().get("speedKph"):
+            self.panel.refresh()        # Sperre während der Fahrt
         if entity_id == self._reverse_entity() and "reverse" not in self.overrides:
             new = event.data["new_state"]
             on = to_bool(new.state) if new else None
@@ -697,6 +704,7 @@ class HeadunitBridge:
             if self.radio_visible:
                 # Agent/LIVI neu gestartet? Overlay regelmäßig erneut schicken
                 self.hass.async_create_task(self.async_radio_update())
+            self.panel.refresh()
 
     # --- Rückwärtsgang -> camview --------------------------------------------
     @callback
@@ -900,6 +908,7 @@ class HeadunitBridge:
             ok = await self.async_camera_hide()
             await self.async_push({"path": LIVI_RETURN_PAGE})
             self.active_layout = None
+            await self.panel.async_layout_changed(None)
             self._notify()
             return ok
         ok = await self.async_camera_show(layout=name)
@@ -907,6 +916,7 @@ class HeadunitBridge:
             await self.async_push({"path": LIVI_PATH_RESET})
             await self.async_push({"path": LIVI_CAMERA_PAGE})
             self.active_layout = name
+            await self.panel.async_layout_changed(name)
             self._notify()
         return ok
 

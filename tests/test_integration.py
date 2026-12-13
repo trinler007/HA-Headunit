@@ -828,3 +828,110 @@ async def test_livi_api_falls_back_to_v10(hass, aioclient_mock):
     await _setup(hass, aioclient_mock, {"agent_enabled": True, "agent_port": 8090})
     bridge = hass.config_entries.async_entries("headunit")[0].runtime_data
     assert bridge.api == "v10" and bridge.available is True
+
+
+ENTS = {"layouts": {"reverse": [1, 2], "entsorgen": [6]}, "layout": "reverse"}
+PANEL_OPTS = {
+    "camview_enabled": True, "camview_port": 8088,
+    "agent_enabled": True, "agent_port": 8090, "agent_token": "t",
+    "panel_level": "sensor.grauwasser", "panel_valve": "valve.ablass",
+    "panel_power": "switch.ventile", "panel_info": ["sensor.urin", "sensor.text"],
+    "panel_callback": "http://192.168.104.1:8123", "speedKph": "sensor.speed",
+}
+
+
+async def _panel_setup(hass, aioclient_mock, **extra):
+    from pytest_homeassistant_custom_component.common import async_mock_service
+    hass.states.async_set("sensor.grauwasser", "63", {"unit_of_measurement": "%"})
+    hass.states.async_set("valve.ablass", "closed")
+    hass.states.async_set("switch.ventile", "off")
+    hass.states.async_set("sensor.urin", "72", {"unit_of_measurement": "%", "friendly_name": "Urinkanister"})
+    hass.states.async_set("sensor.text", "ok", {"friendly_name": "Status"})
+    hass.states.async_set("sensor.speed", "0", {"unit_of_measurement": "km/h"})
+    calls = {
+        "open": async_mock_service(hass, "valve", "open_valve"),
+        "close": async_mock_service(hass, "valve", "close_valve"),
+        "on": async_mock_service(hass, "homeassistant", "turn_on"),
+        "off": async_mock_service(hass, "homeassistant", "turn_off"),
+    }
+    aioclient_mock.get(f"{CAM}/status", json=ENTS)
+    aioclient_mock.get(f"{CAM}/show", json=ENTS)
+    aioclient_mock.get(f"{CAM}/hide", json=ENTS)
+    aioclient_mock.post(f"{AGENT}/panel", json={"panel": {"visible": True}})
+    aioclient_mock.post(f"{AGENT}/panel/hide", json={"panel": {"visible": False}})
+    aioclient_mock.get(f"{AGENT}/status", json={"toasts": {}, "view": {"visible": False}})
+    entry = await _setup(hass, aioclient_mock, {**PANEL_OPTS, **extra})
+    await _settle(hass)
+    return entry, calls
+
+
+async def test_control_panel_follows_layout_and_acts(hass, aioclient_mock, hass_client):
+    entry, calls = await _panel_setup(hass, aioclient_mock)
+    bridge = entry.runtime_data
+    sw = next(s.entity_id for s in hass.states.async_all("switch") if s.entity_id.endswith("entsorgen"))
+
+    await hass.services.async_call("switch", "turn_on", {"entity_id": sw}, blocking=True)
+    posts = _agent_calls(aioclient_mock, "/panel")
+    assert posts, "Panel wurde nicht geschickt"
+    data = posts[-1][2]
+    assert data["title"] == "Entsorgung" and data["locked"] is None
+    assert data["callback"].startswith("http://192.168.104.1:8123/api/webhook/headunit_")
+    items = {i.get("id"): i for i in data["items"]}
+    assert items["level"]["value"] == 63
+    assert items["valve"]["selected"] == "close" and items["valve"]["status"] == "geschlossen"
+    assert items["power"]["on"] is False
+    assert items["sensor.urin"]["type"] == "level" and items["sensor.urin"]["small"] is True
+    assert any(i.get("text") == "Status: ok" for i in data["items"])
+    assert bridge.panel.visible
+
+    # Antippen kommt über den Webhook
+    client = await hass_client()
+    path = data["callback"].removeprefix("http://192.168.104.1:8123")
+    resp = await client.post(path, json={"panel": "entsorgung", "id": "valve", "option": "open"})
+    assert resp.status == 200
+    assert calls["open"][-1].data["entity_id"] == "valve.ablass"
+    resp = await client.post(path, json={"id": "power", "option": "on"})
+    assert resp.status == 200
+    assert calls["on"][-1].data["entity_id"] == "switch.ventile"
+
+    # Zustandsänderung -> neuer Stand ans Panel
+    n = len(_agent_calls(aioclient_mock, "/panel"))
+    hass.states.async_set("valve.ablass", "opening")
+    await _settle(hass)
+    data = _agent_calls(aioclient_mock, "/panel")[-1][2]
+    assert len(_agent_calls(aioclient_mock, "/panel")) > n
+    assert {i.get("id"): i for i in data["items"]}["valve"]["selected"] == "open"
+
+    # Anderes Layout bzw. aus -> Panel weg
+    await hass.services.async_call("switch", "turn_off", {"entity_id": sw}, blocking=True)
+    assert _agent_calls(aioclient_mock, "/panel/hide")
+    assert not bridge.panel.visible
+    ok, reason = await bridge.panel.async_action("valve", "close")
+    assert not ok and not calls["close"]
+
+
+async def test_control_panel_locked_while_driving(hass, aioclient_mock):
+    entry, calls = await _panel_setup(hass, aioclient_mock)
+    bridge = entry.runtime_data
+    await bridge.async_layout("entsorgen")
+    hass.states.async_set("sensor.speed", "12", {"unit_of_measurement": "km/h"})
+    await _settle(hass)
+    data = _agent_calls(aioclient_mock, "/panel")[-1][2]
+    assert data["locked"] == "Gesperrt während der Fahrt"
+    ok, reason = await bridge.panel.async_action("valve", "open")
+    assert not ok and reason == "Gesperrt während der Fahrt" and not calls["open"]
+
+
+async def test_control_panel_power_auto_off(hass, aioclient_mock):
+    from homeassistant.util import dt as dt_util
+    from datetime import timedelta
+    entry, calls = await _panel_setup(hass, aioclient_mock, panel_power_off=20, panel_valve="switch.ventil")
+    bridge = entry.runtime_data
+    await bridge.async_layout("entsorgen")
+    ok, _ = await bridge.panel.async_action("valve", "open")
+    assert ok and calls["on"][-1].data["entity_id"] == "switch.ventil"
+    ok, _ = await bridge.panel.async_action("power", "on")
+    assert ok and calls["on"][-1].data["entity_id"] == "switch.ventile"
+    async_fire_time_changed(hass, dt_util.utcnow() + timedelta(seconds=21))
+    await hass.async_block_till_done()
+    assert calls["off"] and calls["off"][-1].data["entity_id"] == "switch.ventile"

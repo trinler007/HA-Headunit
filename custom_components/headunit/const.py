@@ -237,3 +237,27 @@ CONF_LIVI_PIN: Final = "livi_pin"            # nur ohne Agent: sha256//…
 LIVI_APIS: Final = ("auto", "v10", "v11")
 API_RECHECK_S: Final = 60                    # bei Nichterreichbarkeit Zugang neu prüfen
 API_REFRESH_S: Final = 6 * 3600              # Zugangsdaten vom Agent regelmäßig auffrischen
+
+# Steuerpanel (Agent, seitlich über der Kameraseite), z. B. Entsorgung
+CONF_PANEL_LAYOUT: Final = "panel_layout"            # camview-Layout, mit dem das Panel erscheint
+CONF_PANEL_TITLE: Final = "panel_title"
+CONF_PANEL_LEVEL: Final = "panel_level"              # Füllstand (%), groß
+CONF_PANEL_LEVEL_LABEL: Final = "panel_level_label"
+CONF_PANEL_WARN: Final = "panel_warn"                # ab diesem Füllstand rot
+CONF_PANEL_VALVE: Final = "panel_valve"              # valve.* oder switch.* (Ventilstellung vorwählen)
+CONF_PANEL_VALVE_LABEL: Final = "panel_valve_label"
+CONF_PANEL_POWER: Final = "panel_power"              # switch.* (Stromversorgung der Ventile)
+CONF_PANEL_POWER_LABEL: Final = "panel_power_label"
+CONF_PANEL_POWER_OFF: Final = "panel_power_off"      # Strom nach so vielen s wieder aus (0 = nie)
+CONF_PANEL_INFO: Final = "panel_info"                # weitere Anzeigen (nur lesend)
+CONF_PANEL_SIDE: Final = "panel_side"                # right | left
+CONF_PANEL_LOCK_SPEED: Final = "panel_lock_speed"    # ab dieser Geschwindigkeit gesperrt (0 = nie)
+CONF_PANEL_CALLBACK: Final = "panel_callback"        # HA-Adresse für Rückmeldungen (leer = automatisch)
+DEFAULT_PANEL_LAYOUT: Final = "entsorgen"
+DEFAULT_PANEL_TITLE: Final = "Entsorgung"
+DEFAULT_PANEL_LEVEL_LABEL: Final = "Grauwasser"
+DEFAULT_PANEL_VALVE_LABEL: Final = "Ablassventil"
+DEFAULT_PANEL_POWER_LABEL: Final = "Ventilantrieb"
+DEFAULT_PANEL_WARN: Final = 85
+DEFAULT_PANEL_LOCK_SPEED: Final = 3
+PANEL_SIDES: Final = ("right", "left")
