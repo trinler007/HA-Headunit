@@ -36,6 +36,8 @@ async def async_setup_entry(
     if bridge.agent_enabled:
         entities.append(ViewSwitch(bridge, entry))
         entities.append(RadioOverlaySwitch(bridge, entry))
+        if bridge.aa_wifi.enabled:
+            entities.append(AAWifiSwitch(bridge, entry))
     async_add_entities(entities)
 
     if not bridge.camview_enabled:
@@ -153,6 +155,49 @@ class RadioOverlaySwitch(SwitchEntity):
 
     async def async_turn_off(self, **kwargs: Any) -> None:
         await self.bridge.async_radio_set(False)
+
+    async def async_added_to_hass(self) -> None:
+        self.async_on_remove(self.bridge.add_listener(self.async_write_ha_state))
+
+
+class AAWifiSwitch(SwitchEntity):
+    """Android Auto über das normale WLAN: AA-Brücke halten (Server für Infotainmentsystem am Handy)."""
+
+    _attr_has_entity_name = True
+    _attr_should_poll = False
+    _attr_translation_key = "aa_wifi"
+    _attr_icon = "mdi:android-auto"
+
+    def __init__(self, bridge: HeadunitBridge, entry: HeadunitConfigEntry) -> None:
+        self.bridge = bridge
+        self._attr_unique_id = f"{entry.entry_id}_aa_wifi"
+        self._attr_device_info = device_info(bridge, entry)
+
+    @property
+    def available(self) -> bool:
+        return self.bridge.agent_available is not False
+
+    @property
+    def is_on(self) -> bool:
+        return self.bridge.aa_wifi.on
+
+    @property
+    def extra_state_attributes(self) -> dict[str, Any]:
+        st = self.bridge.aa_wifi.status
+        return {
+            "connection": st.get("state"),
+            "phone": st.get("host"),
+            "since": st.get("since"),
+            "error": st.get("error"),
+            "sessions": st.get("sessions"),
+            "phones": self.bridge.aa_wifi.hosts(),
+        }
+
+    async def async_turn_on(self, **kwargs: Any) -> None:
+        await self.bridge.aa_wifi.async_set(True)
+
+    async def async_turn_off(self, **kwargs: Any) -> None:
+        await self.bridge.aa_wifi.async_set(False)
 
     async def async_added_to_hass(self) -> None:
         self.async_on_remove(self.bridge.add_listener(self.async_write_ha_state))

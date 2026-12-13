@@ -26,6 +26,7 @@ from homeassistant.helpers.event import (
     async_track_time_interval,
 )
 
+from .aa_wifi import AAWifi
 from .panel import ControlPanel
 from .const import (
     API_RECHECK_S,
@@ -197,6 +198,8 @@ class HeadunitBridge:
         self.update_job: dict[str, Any] | None = None
         # Steuerpanel über der Kameraseite (Agent), z. B. Entsorgung
         self.panel = ControlPanel(hass, self)
+        # Android Auto über das normale WLAN (AA-Brücke im Agent)
+        self.aa_wifi = AAWifi(hass, self)
 
     # --- Konfiguration ------------------------------------------------------
     @property
@@ -411,9 +414,11 @@ class HeadunitBridge:
             )
         self.hass.async_create_task(self._recheck_then_snapshot())
         await self.panel.async_start()
+        await self.aa_wifi.async_start()
 
     async def async_stop(self) -> None:
         await self.panel.async_stop()
+        await self.aa_wifi.async_stop()
         for unsub in self._unsubs:
             unsub()
         self._unsubs.clear()
@@ -960,6 +965,8 @@ class HeadunitBridge:
         self.agent_available = reachable
         if result and isinstance(result.get("host"), dict) and result["host"].get("mac"):
             self._learn("mac", result["host"]["mac"])
+        if result and isinstance(result.get("aa_bridge"), dict):
+            self.aa_wifi.update(result["aa_bridge"])
         if result and isinstance(result.get("view"), dict):
             vis = bool(result["view"].get("visible"))
             changed |= vis != self.view_visible

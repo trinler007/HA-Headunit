@@ -34,7 +34,8 @@
           "agent": "Meldungen & Fahrzeugansicht",
           "radio": "Funk-Overlay",
           "api": "LIVI-API",
-          "panel": "Steuerpanel (Kameraseite)"
+          "panel": "Steuerpanel (Kameraseite)",
+          "aa_wifi": "Android Auto über WLAN"
         }
       },
       "vehicle": {
@@ -217,6 +218,14 @@
           "panel_lock_speed": "Gesperrt ab (0 = nie)",
           "panel_callback": "HA-Adresse für Rückmeldungen (leer = interne URL von HA, z. B. http://192.168.104.1:8123)"
         }
+      },
+      "aa_wifi": {
+        "title": "Android Auto über WLAN",
+        "description": "Android Auto über das normale Fahrzeug-WLAN statt über den Hotspot der Headunit – das Handy behält dabei sein Internet. Am Handy in den Android-Auto-Entwicklereinstellungen „Server für Infotainmentsystem“ starten; in LIVI „automatisch verbinden“ ausschalten. Der Agent verbindet dann Handy und LIVI. Die Handy-IP kommt aus dem Sensor „WLAN-IP-Adresse“ der HA-Companion-App. Achtung: Der Server am Handy prüft die Gegenstelle nicht – nur in einem vertrauenswürdigen Netz verwenden.",
+        "data": {
+          "aaw_phones": "Sensoren mit der WLAN-IP der Handys",
+          "aaw_port": "Port des Servers am Handy"
+        }
       }
     },
     "error": {
@@ -259,6 +268,9 @@
       },
       "radio_overlay": {
         "name": "Funk-Overlay"
+      },
+      "aa_wifi": {
+        "name": "Android Auto über WLAN"
       }
     },
     "button": {

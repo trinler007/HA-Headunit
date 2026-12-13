@@ -19,6 +19,9 @@ from homeassistant.helpers import selector
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
 
 from .const import (
+    CONF_AAW_PHONES,
+    CONF_AAW_PORT,
+    DEFAULT_AAW_PORT,
     CONF_PANEL_CALLBACK,
     CONF_PANEL_INFO,
     CONF_PANEL_LAYOUT,
@@ -169,7 +172,7 @@ class HeadunitOptionsFlow(OptionsFlow):
         self._opts: dict[str, Any] = {}
 
     async def async_step_init(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
-        return self.async_show_menu(step_id="init", menu_options=["general", "vehicle", "tires", "doors", "telltales", "gps", "camview", "agent", "radio", "panel", "api"])
+        return self.async_show_menu(step_id="init", menu_options=["general", "vehicle", "tires", "doors", "telltales", "gps", "camview", "agent", "radio", "panel", "aa_wifi", "api"])
 
     def _current(self) -> dict[str, Any]:
         return {**self.config_entry.options, **self._opts}
@@ -382,6 +385,22 @@ class HeadunitOptionsFlow(OptionsFlow):
             }
         )
         return self.async_show_form(step_id="radio", data_schema=schema)
+
+    async def async_step_aa_wifi(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
+        keys = [CONF_AAW_PHONES, CONF_AAW_PORT]
+        if user_input is not None:
+            return self._save(user_input, keys)
+        cur = self._current()
+        schema = vol.Schema(
+            {
+                vol.Optional(CONF_AAW_PHONES): selector.EntitySelector(
+                    selector.EntitySelectorConfig(domain="sensor", multiple=True)),
+                vol.Required(CONF_AAW_PORT, default=cur.get(CONF_AAW_PORT, DEFAULT_AAW_PORT)):
+                    selector.NumberSelector(selector.NumberSelectorConfig(
+                        min=1, max=65535, step=1, mode=selector.NumberSelectorMode.BOX)),
+            }
+        )
+        return self.async_show_form(step_id="aa_wifi", data_schema=self.add_suggested_values_to_schema(schema, cur))
 
     async def async_step_panel(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
         keys = [CONF_PANEL_LAYOUT, CONF_PANEL_TITLE, CONF_PANEL_LEVEL, CONF_PANEL_LEVEL_LABEL,

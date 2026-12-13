@@ -261,3 +261,9 @@ DEFAULT_PANEL_POWER_LABEL: Final = "Ventilantrieb"
 DEFAULT_PANEL_WARN: Final = 85
 DEFAULT_PANEL_LOCK_SPEED: Final = 3
 PANEL_SIDES: Final = ("right", "left")
+
+# Android Auto über das normale WLAN: AA-Brücke im Agent (Server für Infotainmentsystem am Handy)
+CONF_AAW_PHONES: Final = "aaw_phones"        # Sensoren mit der WLAN-IP der Handys (Companion-App)
+CONF_AAW_PORT: Final = "aaw_port"
+DEFAULT_AAW_PORT: Final = 5277
+AAW_RETRY_S: Final = 10                      # so oft versucht HA zu verbinden, solange der Schalter an ist

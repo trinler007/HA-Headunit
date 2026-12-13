@@ -935,3 +935,64 @@ async def test_control_panel_power_auto_off(hass, aioclient_mock):
     async_fire_time_changed(hass, dt_util.utcnow() + timedelta(seconds=21))
     await hass.async_block_till_done()
     assert calls["off"] and calls["off"][-1].data["entity_id"] == "switch.ventile"
+
+
+async def test_aa_wifi_bridge(hass, aioclient_mock):
+    from homeassistant.util import dt as dt_util
+    from datetime import timedelta
+    hass.states.async_set("sensor.pixel_wlan_ip", "<not connected>")
+    hass.states.async_set("sensor.samsung_wlan_ip", "192.168.30.150")
+    aioclient_mock.get(f"{AGENT}/status", json={"toasts": {}, "view": {"visible": False},
+                                                 "aa_bridge": {"state": "idle"}})
+    aioclient_mock.post(f"{AGENT}/aa-bridge", json={"aa_bridge": {
+        "state": "connected", "host": "192.168.30.150", "sessions": 1, "error": None}})
+    aioclient_mock.post(f"{AGENT}/aa-bridge/stop", json={"aa_bridge": {"state": "idle", "error": None}})
+    entry = await _setup(hass, aioclient_mock, {
+        "agent_enabled": True, "agent_port": 8090, "agent_token": "t",
+        "aaw_phones": ["sensor.pixel_wlan_ip", "sensor.samsung_wlan_ip"],
+    })
+    await _settle(hass)
+    bridge = entry.runtime_data
+    sw = next(s.entity_id for s in hass.states.async_all("switch") if s.attributes.get("icon") == "mdi:android-auto")
+    assert hass.states.get(sw).state == "off"
+    assert not _agent_calls(aioclient_mock, "/aa-bridge")
+
+    await hass.services.async_call("switch", "turn_on", {"entity_id": sw}, blocking=True)
+    calls = _agent_calls(aioclient_mock, "/aa-bridge")
+    assert calls and calls[-1][2] == {"hosts": ["192.168.30.150"], "port": 5277}
+    st = hass.states.get(sw)
+    assert st.state == "on" and st.attributes["connection"] == "connected"
+    assert st.attributes["phone"] == "192.168.30.150"
+
+    # Verbunden: kein neuer Versuch
+    n = len(_agent_calls(aioclient_mock, "/aa-bridge"))
+    async_fire_time_changed(hass, dt_util.utcnow() + timedelta(seconds=11))
+    await hass.async_block_till_done()
+    # Status meldet: Brücke beendet -> nächster Takt verbindet neu
+    bridge.aa_wifi.update({"state": "idle", "error": "Handy hat getrennt"})
+    async_fire_time_changed(hass, dt_util.utcnow() + timedelta(seconds=22))
+    await hass.async_block_till_done()
+    assert len(_agent_calls(aioclient_mock, "/aa-bridge")) > n
+
+    await hass.services.async_call("switch", "turn_off", {"entity_id": sw}, blocking=True)
+    assert _agent_calls(aioclient_mock, "/aa-bridge/stop")
+    assert hass.states.get(sw).state == "off"
+    # Zustand bleibt gespeichert
+    assert bridge.learned.get("aaw_on") is False
+
+
+async def test_aa_wifi_without_ip(hass, aioclient_mock):
+    hass.states.async_set("sensor.handy_ip", "unknown")
+    aioclient_mock.get(f"{AGENT}/status", json={"toasts": {}, "view": {"visible": False}})
+    entry = await _setup(hass, aioclient_mock, {
+        "agent_enabled": True, "agent_port": 8090, "agent_token": "t", "aaw_phones": ["sensor.handy_ip"],
+    })
+    await _settle(hass)
+    await entry.runtime_data.aa_wifi.async_set(True)
+    assert not _agent_calls(aioclient_mock, "/aa-bridge")
+    assert entry.runtime_data.aa_wifi.status["error"] == "kein Handy mit WLAN-IP"
+    # IP kommt -> sofort verbinden
+    aioclient_mock.post(f"{AGENT}/aa-bridge", json={"aa_bridge": {"state": "connected", "host": "192.168.30.150"}})
+    hass.states.async_set("sensor.handy_ip", "192.168.30.150")
+    await hass.async_block_till_done()
+    assert _agent_calls(aioclient_mock, "/aa-bridge")
