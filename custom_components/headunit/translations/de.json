@@ -32,7 +32,8 @@
           "gps": "GPS",
           "camview": "Kameras (camview)",
           "agent": "Meldungen & Fahrzeugansicht",
-          "radio": "Funk-Overlay"
+          "radio": "Funk-Overlay",
+          "api": "LIVI-API"
         }
       },
       "vehicle": {
@@ -186,7 +187,19 @@
           "radio_auto": "Nur bei aktivem Ruf einblenden",
           "radio_hold": "Nach dem Ruf noch stehen lassen"
         }
+      },
+      "api": {
+        "title": "LIVI-API",
+        "description": "LIVI bis 10.x nimmt Daten per HTTP (Port 4000) an, ab v11 über die VISS-API (HTTPS, Port 6443) mit Token und Pin. Automatisch: v11, wenn der Agent Token und Pin liefert (er erzeugt sie selbst), sonst die alte API. Token und Pin hier nur ohne Agent (livi-core api token provide actuate, livi-core api pin).",
+        "data": {
+          "livi_api": "API",
+          "livi_token": "Token (provide + actuate)",
+          "livi_pin": "Pin (sha256//…)"
+        }
       }
+    },
+    "error": {
+      "invalid_pin": "Der Pin beginnt mit sha256//"
     }
   },
   "entity": {
@@ -501,6 +514,13 @@
       "options": {
         "top": "Oben",
         "bottom": "Unten"
+      }
+    },
+    "livi_api": {
+      "options": {
+        "auto": "Automatisch",
+        "v10": "Bis 10.x (HTTP :4000)",
+        "v11": "Ab v11 (VISS :6443)"
       }
     }
   }

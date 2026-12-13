@@ -91,6 +91,17 @@ target:
 
 Voraussetzung für das Öffnen der Kameraseite: LIVI mit dem Telemetriefeld `path` (aktuelle Versionen).
 
+## LIVI ab v11 (neue API)
+
+LIVI v11 ersetzt die HTTP-Telemetrie (Port 4000) durch eine API nach COVESA VISS/VSS (HTTPS, Port 6443, Token und Zertifikats-Pin). HA-Headunit spricht beide:
+
+- **Automatisch (Standard):** Liefert der Agent Token und Pin (`GET /livi/credentials`, er erzeugt beides selbst mit `livi-core api`), nutzt die Integration v11, sonst die alte API. Wechsel (LIVI-Update in die eine oder andere Richtung) erkennt sie spätestens nach einer Minute ohne Verbindung; Token und Pin werden alle 6 h abgeglichen und bei Ablehnung sofort erneuert.
+- **Ohne Agent:** Optionen → LIVI-API: Token (`livi-core api token provide actuate`) und Pin (`livi-core api pin`) eintragen.
+- Die Optionen (Entitäten, GPS, Tasten …) bleiben gleich; intern werden die Werte auf VSS-Pfade und -Einheiten übersetzt (z. B. Reichweite in m, Gang `SelectedGear` 127/126/−1/0). Fahrzeugwerte gehen per Feed (`provide`), Seite, Taste, Lautstärke, Einheiten und Displayhelligkeit per Set (`actuate`).
+- Mit v11 liest die Integration die **tatsächliche Lautstärke** aus LIVI, auch wenn sie am Gerät geändert wurde.
+- Ohne Entsprechung in VSS 6.1 und LIVIs Erweiterung entfallen in v11: Warnleuchten Öldruck, Gurt (Gurte einzeln gehen), Bremsbelag, Beifahrerairbag aus; Glättewarnung; Sprache (in v11 nur lesbar).
+- Das Attribut `api` des Sensors „LIVI erreichbar“ zeigt, welche API gerade genutzt wird.
+
 ## Dashboard
 
 Fertige Bedienung und Statusanzeige (nur Standardkarten) – Medien, Lautstärke, Telefon, Kameralayouts, Zustand, Wartung, Ein/Aus:

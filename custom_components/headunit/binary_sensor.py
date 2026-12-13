@@ -61,6 +61,8 @@ class LiviConnected(_Base):
     def extra_state_attributes(self) -> dict[str, Any]:
         return {
             "url": self.bridge.telemetry_url,
+            "api": self.bridge.api,
+            "api_error": self.bridge.api_error,
             "last_push": self.bridge.last_push.isoformat() if self.bridge.last_push else None,
             "last_error": self.bridge.last_error,
         }

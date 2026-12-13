@@ -228,3 +228,11 @@ RADIO_FIELDS: Final = (
     "callsign", "name", "country", "country_code", "talkgroup", "duration",
     "ber", "loss", "timestamp", "source",
 )
+
+# LIVI-API: bis 10.x HTTP-Telemetrie (Port 4000), ab v11 VISS/HTTPS (Port 6443)
+CONF_LIVI_API: Final = "livi_api"            # auto | v10 | v11
+CONF_LIVI_TOKEN: Final = "livi_token"        # nur ohne Agent: Token mit provide + actuate
+CONF_LIVI_PIN: Final = "livi_pin"            # nur ohne Agent: sha256//…
+LIVI_APIS: Final = ("auto", "v10", "v11")
+API_RECHECK_S: Final = 60                    # bei Nichterreichbarkeit Zugang neu prüfen
+API_REFRESH_S: Final = 6 * 3600              # Zugangsdaten vom Agent regelmäßig auffrischen

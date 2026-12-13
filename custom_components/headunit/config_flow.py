@@ -19,6 +19,10 @@ from homeassistant.helpers import selector
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
 
 from .const import (
+    CONF_LIVI_API,
+    CONF_LIVI_PIN,
+    CONF_LIVI_TOKEN,
+    LIVI_APIS,
     CONF_RADIO_AUTO,
     CONF_RADIO_HOLD,
     CONF_RADIO_OPACITY,
@@ -143,7 +147,7 @@ class HeadunitOptionsFlow(OptionsFlow):
         self._opts: dict[str, Any] = {}
 
     async def async_step_init(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
-        return self.async_show_menu(step_id="init", menu_options=["general", "vehicle", "tires", "doors", "telltales", "gps", "camview", "agent", "radio"])
+        return self.async_show_menu(step_id="init", menu_options=["general", "vehicle", "tires", "doors", "telltales", "gps", "camview", "agent", "radio", "api"])
 
     def _current(self) -> dict[str, Any]:
         return {**self.config_entry.options, **self._opts}
@@ -288,6 +292,33 @@ class HeadunitOptionsFlow(OptionsFlow):
             data_schema=self.add_suggested_values_to_schema(
                 schema, {CONF_CAMVIEW_TOKEN: cur.get(CONF_CAMVIEW_TOKEN)}
             ),
+        )
+
+    async def async_step_api(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
+        keys = [CONF_LIVI_API, CONF_LIVI_TOKEN, CONF_LIVI_PIN]
+        errors: dict[str, str] = {}
+        if user_input is not None:
+            pin = (user_input.get(CONF_LIVI_PIN) or "").strip()
+            if pin and not pin.startswith("sha256//"):
+                errors[CONF_LIVI_PIN] = "invalid_pin"
+            else:
+                return self._save(user_input, keys)
+        cur = self._current()
+        schema = vol.Schema(
+            {
+                vol.Required(CONF_LIVI_API, default=cur.get(CONF_LIVI_API, "auto")): selector.SelectSelector(
+                    selector.SelectSelectorConfig(options=list(LIVI_APIS), translation_key=CONF_LIVI_API,
+                                                  mode=selector.SelectSelectorMode.LIST)
+                ),
+                vol.Optional(CONF_LIVI_TOKEN): selector.TextSelector(
+                    selector.TextSelectorConfig(type=selector.TextSelectorType.PASSWORD)
+                ),
+                vol.Optional(CONF_LIVI_PIN): str,
+            }
+        )
+        return self.async_show_form(
+            step_id="api", errors=errors,
+            data_schema=self.add_suggested_values_to_schema(schema, cur),
         )
 
     async def async_step_radio(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:

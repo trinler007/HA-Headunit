@@ -19,6 +19,7 @@ from homeassistant.core import CALLBACK_TYPE, Event, EventStateChangedData, Home
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
 from homeassistant.helpers.dispatcher import async_dispatcher_connect
 from homeassistant.helpers.storage import Store
+from homeassistant.util.ssl import get_default_no_verify_context
 from homeassistant.helpers.event import (
     async_call_later,
     async_track_state_change_event,
@@ -26,6 +27,11 @@ from homeassistant.helpers.event import (
 )
 
 from .const import (
+    API_RECHECK_S,
+    API_REFRESH_S,
+    CONF_LIVI_API,
+    CONF_LIVI_PIN,
+    CONF_LIVI_TOKEN,
     CONF_RADIO_AUTO,
     CONF_RADIO_HOLD,
     CONF_RADIO_OPACITY,
@@ -91,6 +97,8 @@ from .const import (
     SNAPSHOT_INTERVAL_S,
 )
 from .convert import convert, gps_patch, teltonika_gps, to_bool
+from .viss import PinMismatch, TokenRejected, VissClient
+from .vss import DISTANCE_UNIT, TEMP_UNIT, VOLUME, to_vss
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -156,6 +164,13 @@ class HeadunitBridge:
         self._radio_was_active = False
         self._gps_source = "-"
         self.gps_stats: dict[str, int] = {"teltonika_fixes": 0, "tracker_updates": 0, "sent": 0, "repeats": 0}
+        # LIVI-API: v10 (HTTP :4000) oder v11 (VISS :6443, Token + Pin)
+        self.api = "v10"
+        self.api_error: str | None = None
+        self._viss: VissClient | None = None
+        self._api_checked = 0.0
+        self._api_lock = asyncio.Lock()
+        self._sent_sets: dict[str, Any] = {}        # Einheiten nur bei Änderung setzen
         self.available: bool | None = None
         self.last_push: datetime | None = None
         self.last_error: str | None = None
@@ -187,8 +202,107 @@ class HeadunitBridge:
 
     @property
     def telemetry_url(self) -> str:
+        if self._viss is not None:
+            return self._viss.base
         port = self._opts.get(CONF_TELEMETRY_PORT, DEFAULT_TELEMETRY_PORT)
         return f"http://{self._opts[CONF_HOST]}:{port}/telemetry"
+
+    # --- LIVI-API v10/v11 -----------------------------------------------------
+    async def _recheck_then_snapshot(self) -> None:
+        await self.async_detect_api()
+        await self.async_push_snapshot()
+
+    async def async_detect_api(self, force: bool = False) -> None:
+        """Welche API spricht LIVI? v11 braucht Token und Pin: vom Agent (automatisch)
+        oder aus den Optionen. Ohne Zugang bleibt es bei v10."""
+        async with self._api_lock:
+            mode = self._opts.get(CONF_LIVI_API, "auto")
+            self._api_checked = time.monotonic()
+            if mode == "v10":
+                self._use_v10()
+                return
+            token, pin = self._opts.get(CONF_LIVI_TOKEN), self._opts.get(CONF_LIVI_PIN)
+            if not (token and pin) and self.agent_enabled:
+                path = "/livi/credentials" + ("?renew=1" if force else "")
+                try:
+                    creds = await self._agent("GET", path)
+                except ValueError as err:          # 404: kein v11 auf der Headunit
+                    creds = None
+                    self.api_error = str(err)
+                if creds:
+                    token, pin = creds.get("token"), creds.get("pin")
+            if token and pin:
+                if self._viss is None or (self._viss.token, self._viss.pin) != (token, pin):
+                    self._viss = VissClient(
+                        self._session, get_default_no_verify_context(), self._opts[CONF_HOST],
+                        token, pin, timeout=HTTP_TIMEOUT_S,
+                    )
+                    self._sent_sets.clear()
+                    _LOGGER.info("LIVI-API v11 (VISS) an %s", self._viss.base)
+                self.api = "v11"
+                self.api_error = None
+            elif mode == "v11":
+                self._viss = None
+                self.api = "v11"
+                self.api_error = self.api_error or "kein Token/Pin (Agent oder Optionen)"
+            else:
+                self._use_v10()
+
+    def _use_v10(self) -> None:
+        if self.api != "v10":
+            _LOGGER.info("LIVI-API v10 (HTTP-Telemetrie)")
+        self.api, self._viss = "v10", None
+
+    async def _send_viss(self, patch: dict[str, Any], keepalive: bool) -> bool:
+        viss = self._viss
+        if viss is None:
+            self.last_error = self.api_error or "kein Zugang zu LIVIs API v11"
+            return False
+        feed, sets = to_vss(patch)
+        # Einheiten sind Einstellungen in LIVI: nur bei Änderung setzen
+        for path in (DISTANCE_UNIT, TEMP_UNIT):
+            if path in sets and self._sent_sets.get(path) == sets[path]:
+                del sets[path]
+        try:
+            if feed:
+                await viss.feed(feed)
+                if viss.refused:
+                    _LOGGER.debug("LIVI lehnt Werte ab: %s", "; ".join(viss.refused))
+            if sets:
+                await viss.set_many(sets)
+                self._sent_sets.update(sets)
+            if not feed and not sets and keepalive:
+                await viss.get("Vehicle.Speed")
+            self.last_error = None
+            return True
+        except TokenRejected as err:
+            self.last_error = f"Token abgelehnt: {err}"
+            # neues Token holen; der nächste Versuch nutzt es
+            self.hass.async_create_task(self.async_detect_api(force=True))
+        except PinMismatch as err:
+            self.last_error = str(err)
+            self.hass.async_create_task(self.async_detect_api())
+        except (aiohttp.ClientError, TimeoutError) as err:
+            self.last_error = str(err) or type(err).__name__
+            if isinstance(err, TimeoutError):
+                self.push_stats["timeouts"] += 1
+        return False
+
+    async def async_read_volume(self) -> None:
+        """v11: echte Lautstärke aus LIVI lesen (auch am Gerät geändert)."""
+        if self._viss is None:
+            return
+        try:
+            value = await self._viss.get(VOLUME)
+        except (aiohttp.ClientError, TimeoutError):
+            return
+        try:
+            level = round(float(value) / 100, 2)
+        except (TypeError, ValueError):
+            return
+        if level != self.volume:
+            self._learn("volume", level)
+            self._notify()
 
     @property
     def agent_enabled(self) -> bool:
@@ -292,7 +406,7 @@ class HeadunitBridge:
                     self.hass, self._gps_repeat_tick, timedelta(seconds=GPS_REPEAT_S)
                 )
             )
-        self.hass.async_create_task(self.async_push_snapshot())
+        self.hass.async_create_task(self._recheck_then_snapshot())
 
     async def async_stop(self) -> None:
         for unsub in self._unsubs:
@@ -565,7 +679,14 @@ class HeadunitBridge:
 
     @callback
     def _snapshot_tick(self, _now: datetime) -> None:
-        self.hass.async_create_task(self.async_push_snapshot())
+        since = time.monotonic() - self._api_checked
+        if since > API_REFRESH_S or (self.available is False and since > API_RECHECK_S):
+            # LIVI aktualisiert (v10 <-> v11) oder Token/Pin neu? Zugang neu ermitteln
+            self.hass.async_create_task(self._recheck_then_snapshot())
+        else:
+            self.hass.async_create_task(self.async_push_snapshot())
+        if self.api == "v11":
+            self.hass.async_create_task(self.async_read_volume())
         if self.camview_enabled:
             # auch bei bekannten Layouts: neue/geänderte Layouts in camview übernehmen
             self.hass.async_create_task(self.async_camview_status())
@@ -660,13 +781,7 @@ class HeadunitBridge:
                 if not fut.done():
                     fut.set_result(ok)
 
-    async def _send(self, patch: dict[str, Any], keepalive: bool) -> bool:
-        sent_gps = None
-        if isinstance(patch.get("gps"), dict):
-            original = patch["gps"]
-            sent_gps = self._unique_gps(original)
-            patch = {**patch, "gps": sent_gps}
-        t0 = time.monotonic()
+    async def _send_v10(self, patch: dict[str, Any]) -> bool:
         try:
             async with self._session.post(
                 self.telemetry_url,
@@ -680,6 +795,19 @@ class HeadunitBridge:
             self.last_error = str(err) or type(err).__name__
             if isinstance(err, TimeoutError):
                 self.push_stats["timeouts"] += 1
+        return ok
+
+    async def _send(self, patch: dict[str, Any], keepalive: bool) -> bool:
+        sent_gps = None
+        if isinstance(patch.get("gps"), dict):
+            original = patch["gps"]
+            sent_gps = self._unique_gps(original)
+            patch = {**patch, "gps": sent_gps}
+        t0 = time.monotonic()
+        if self.api == "v11":
+            ok = await self._send_viss(patch, keepalive)
+        else:
+            ok = await self._send_v10(patch)
         ms = round((time.monotonic() - t0) * 1000)
         self.push_stats["last_ms"] = ms
         self.push_stats["max_ms"] = max(self.push_stats["max_ms"], ms)

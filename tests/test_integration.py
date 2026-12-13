@@ -33,6 +33,9 @@ async def _setup(hass, aioclient_mock, options):
     if options.get("agent_enabled"):
         aioclient_mock.get("http://hu.local:8090/health", status=404, json={"error": "not found"})
         aioclient_mock.get("http://hu.local:8090/updates", status=404, json={"error": "not found"})
+        if not options.get("_v11"):
+            aioclient_mock.get("http://hu.local:8090/livi/credentials", status=404,
+                               json={"error": "livi-core nicht gefunden"})
     entry = MockConfigEntry(
         domain=DOMAIN,
         title="Headunit",
@@ -770,3 +773,48 @@ async def test_radio_overlay_auto_mode(hass, aioclient_mock):
     hass.states.async_set("sensor.hs_ts1_last_caller", "OE7ABH", {"callsign": "OE7ABH", "timestamp": "t2"})
     await _settle(hass)
     assert len(_agent_calls(aioclient_mock, "/overlay")) == n + 1 and bridge.radio_visible
+
+
+async def test_livi_api_v11(hass, aioclient_mock, monkeypatch):
+    from custom_components.headunit import viss as viss_mod
+    monkeypatch.setattr(viss_mod.VissClient, "_check_pin", lambda self, resp: None)
+    LIVI = "https://hu.local:6443"
+    aioclient_mock.get(f"{AGENT}/livi/credentials", json={
+        "api": "viss", "port": 6443, "token": "a.b.c", "pin": "sha256//X=", "expires": 1})
+    aioclient_mock.post(f"{LIVI}/_livi/feed", json={"ts": "now"})
+    aioclient_mock.post(f"{LIVI}/", json={"ts": "now"})
+    aioclient_mock.get(f"{LIVI}/Vehicle/Cabin/Infotainment/Media/Volume",
+                       json={"data": {"path": "Vehicle.Cabin.Infotainment.Media.Volume",
+                                      "dp": {"value": "35", "ts": "now"}}})
+    aioclient_mock.get(f"{AGENT}/status", json={"toasts": {}, "view": {"visible": False}})
+    hass.states.async_set("sensor.tacho", "50", {"unit_of_measurement": "km/h"})
+    await _setup(hass, aioclient_mock, {"agent_enabled": True, "agent_port": 8090, "agent_token": "t",
+                                         "_v11": True, "speedKph": "sensor.tacho", "units": "metric"})
+    bridge = hass.config_entries.async_entries("headunit")[0].runtime_data
+    assert bridge.api == "v11" and bridge.available is True
+
+    feeds = [c for c in aioclient_mock.mock_calls if str(c[1]) == f"{LIVI}/_livi/feed"]
+    assert feeds and feeds[0][2]["Vehicle.Speed"] == 50
+    assert feeds[0][3]["Authorization"] == "Bearer a.b.c"
+    sets = [c for c in aioclient_mock.mock_calls if str(c[1]) == f"{LIVI}/"]
+    assert {"path": "Vehicle.Cabin.Infotainment.HMI.DistanceUnit", "value": "KILOMETERS"} in sets[0][2]["data"]
+    assert not any("http://hu.local:4000" in str(c[1]) for c in aioclient_mock.mock_calls)
+
+    # Taste geht als set, Einheiten nicht erneut
+    await bridge.async_press_key("playPause")
+    sets = [c for c in aioclient_mock.mock_calls if str(c[1]) == f"{LIVI}/"]
+    assert sets[-1][2] == {"data": [{"path": "Vehicle.Cabin.Infotainment.HMI.Key", "value": "playPause"}]}
+    await bridge.async_push_snapshot()
+    sets2 = [c for c in aioclient_mock.mock_calls if str(c[1]) == f"{LIVI}/"]
+    assert len(sets2) == len(sets)
+
+    # Lautstärke wird aus LIVI gelesen
+    await bridge.async_read_volume()
+    assert bridge.volume == 0.35
+
+
+async def test_livi_api_falls_back_to_v10(hass, aioclient_mock):
+    aioclient_mock.get(f"{AGENT}/status", json={"toasts": {}, "view": {"visible": False}})
+    await _setup(hass, aioclient_mock, {"agent_enabled": True, "agent_port": 8090})
+    bridge = hass.config_entries.async_entries("headunit")[0].runtime_data
+    assert bridge.api == "v10" and bridge.available is True
