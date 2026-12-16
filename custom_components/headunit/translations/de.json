@@ -31,7 +31,7 @@
           "telltales": "Warnleuchten",
           "gps": "GPS",
           "camview": "Kameras (camview)",
-          "agent": "Meldungen & Fahrzeugansicht",
+          "agent": "Agent (Token, Meldungen, Fahrzeugansicht, WOL)",
           "radio": "Funk-Overlay",
           "api": "LIVI-API",
           "panel": "Steuerpanel (Kameraseite)",
@@ -140,7 +140,7 @@
         }
       },
       "agent": {
-        "title": "Meldungen & Fahrzeugansicht",
+        "title": "Agent auf der Headunit",
         "description": "Agent auf der Headunit (nx01-agent): Meldungen, HA-Dashboard über LIVI, Herunterfahren/Neustart. Token aus /etc/nx01/agent.toml. Wake-on-LAN braucht die MAC-Adresse (wird automatisch gelernt, sobald der Agent einmal erreichbar war) und eine Broadcast-Adresse im Netzsegment der Headunit.",
         "data": {
           "agent_enabled": "Agent verwenden",
