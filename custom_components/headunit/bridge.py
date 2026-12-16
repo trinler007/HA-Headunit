@@ -99,7 +99,7 @@ from .const import (
     SNAPSHOT_INTERVAL_S,
 )
 from .convert import convert, gps_patch, teltonika_gps, to_bool
-from .viss import PinMismatch, TokenRejected, VissClient
+from .viss import DEFAULT_PORT as VISS_DEFAULT_PORT, PinMismatch, TokenRejected, VissClient
 from .vss import DISTANCE_UNIT, TEMP_UNIT, VOLUME, to_vss
 
 _LOGGER = logging.getLogger(__name__)
@@ -247,12 +247,32 @@ class HeadunitBridge:
                     _LOGGER.info("LIVI-API v11 (VISS) an %s", self._viss.base)
                 self.api = "v11"
                 self.api_error = None
-            elif mode == "v11":
+            elif mode == "v11" or await self._viss_port_open():
+                # v11 läuft (Port 6443 offen), aber ohne Zugang – nicht auf den toten Port 4000 ausweichen
                 self._viss = None
                 self.api = "v11"
-                self.api_error = self.api_error or "kein Token/Pin (Agent oder Optionen)"
+                self.api_error = (
+                    "LIVI spricht API v11, Zugang fehlt: Agent-Token eintragen "
+                    "(oder Token/Pin in den Optionen)"
+                    if self.agent_enabled or mode != "v11" else "kein Token/Pin (Agent oder Optionen)"
+                )
             else:
                 self._use_v10()
+
+    async def _viss_port_open(self) -> bool:
+        """Lauscht LIVI auf dem VISS-Port (v11)? Nur ein TCP-Verbindungsaufbau."""
+        try:
+            _reader, writer = await asyncio.wait_for(
+                asyncio.open_connection(self._opts[CONF_HOST], VISS_DEFAULT_PORT), timeout=3
+            )
+        except (OSError, TimeoutError):
+            return False
+        writer.close()
+        try:
+            await writer.wait_closed()
+        except OSError:
+            pass
+        return True
 
     def _use_v10(self) -> None:
         if self.api != "v10":

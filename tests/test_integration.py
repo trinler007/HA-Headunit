@@ -830,6 +830,20 @@ async def test_livi_api_falls_back_to_v10(hass, aioclient_mock):
     assert bridge.api == "v10" and bridge.available is True
 
 
+async def test_livi_api_v11_without_credentials(hass, aioclient_mock):
+    """Agent liefert keine Zugangsdaten, LIVI lauscht aber auf 6443: v11 mit klarem Hinweis, nicht Port 4000."""
+    from unittest.mock import AsyncMock, patch
+    aioclient_mock.get(f"{AGENT}/status", json={"toasts": {}, "view": {"visible": False}})
+    with patch("custom_components.headunit.bridge.HeadunitBridge._viss_port_open",
+               AsyncMock(return_value=True)):
+        await _setup(hass, aioclient_mock, {"agent_enabled": True, "agent_port": 8090})
+        bridge = hass.config_entries.async_entries("headunit")[0].runtime_data
+        assert bridge.api == "v11"
+        assert "Agent-Token" in bridge.api_error
+        ok = await bridge.async_push({"speedKph": 10})
+        assert ok is False and "Agent-Token" in bridge.last_error
+
+
 ENTS = {"layouts": {"reverse": [1, 2], "entsorgen": [6]}, "layout": "reverse"}
 PANEL_OPTS = {
     "camview_enabled": True, "camview_port": 8088,
