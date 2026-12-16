@@ -54,6 +54,7 @@ async def _settle(hass):
 
 
 async def test_config_flow(hass, aioclient_mock):
+    aioclient_mock.get("https://hu.local:6443/Vehicle/Speed", exc=asyncio.TimeoutError())
     aioclient_mock.post(URL, status=204)
     result = await hass.config_entries.flow.async_init(
         DOMAIN, context={"source": config_entries.SOURCE_USER}
@@ -67,7 +68,22 @@ async def test_config_flow(hass, aioclient_mock):
     assert result["data"][CONF_HOST] == "hu.local"
 
 
+async def test_config_flow_v11(hass, aioclient_mock):
+    """LIVI ab v11: Port 4000 zu, VISS auf 6443 antwortet (Lesen ohne Token)."""
+    aioclient_mock.get("https://hu.local:6443/Vehicle/Speed", json={"data": {"path": "Vehicle.Speed"}})
+    aioclient_mock.post(URL, exc=asyncio.TimeoutError())
+    result = await hass.config_entries.flow.async_init(
+        DOMAIN, context={"source": config_entries.SOURCE_USER}
+    )
+    result = await hass.config_entries.flow.async_configure(
+        result["flow_id"],
+        {CONF_NAME: "Headunit", CONF_HOST: "hu.local", "telemetry_port": 4000},
+    )
+    assert result["type"] is FlowResultType.CREATE_ENTRY
+
+
 async def test_config_flow_cannot_connect(hass, aioclient_mock):
+    aioclient_mock.get("https://hu.local:6443/Vehicle/Speed", exc=asyncio.TimeoutError())
     aioclient_mock.post(URL, exc=asyncio.TimeoutError())
     result = await hass.config_entries.flow.async_init(
         DOMAIN, context={"source": config_entries.SOURCE_USER}

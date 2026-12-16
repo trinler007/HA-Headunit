@@ -17,7 +17,9 @@ from homeassistant.const import CONF_HOST, CONF_NAME
 from homeassistant.core import callback
 from homeassistant.helpers import selector
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
+from homeassistant.util.ssl import get_default_no_verify_context
 
+from .viss import DEFAULT_PORT as VISS_DEFAULT_PORT
 from .const import (
     CONF_AAW_PHONES,
     CONF_AAW_PORT,
@@ -109,8 +111,20 @@ PORT = vol.All(vol.Coerce(int), vol.Range(min=1, max=65535))
 
 
 async def _probe(hass, host: str, port: int) -> bool:
-    """LIVI antwortet auf einen leeren Patch mit 204."""
+    """LIVI erreichbar? Ab v11 per VISS (HTTPS 6443, Lesen ohne Token), bis v10 per
+    leerem Telemetrie-Patch (204)."""
     session = async_get_clientsession(hass)
+    try:
+        # Selbst signiertes Zertifikat: hier nur „antwortet LIVI?“, die Pin-Prüfung kommt im Betrieb
+        async with session.get(
+            f"https://{host}:{VISS_DEFAULT_PORT}/Vehicle/Speed",
+            ssl=get_default_no_verify_context(),
+            timeout=aiohttp.ClientTimeout(total=HTTP_TIMEOUT_S),
+        ) as resp:
+            if resp.status < 500:
+                return True
+    except (aiohttp.ClientError, TimeoutError):
+        pass
     try:
         async with session.post(
             f"http://{host}:{port}/telemetry",

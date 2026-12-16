@@ -3,7 +3,7 @@
     "step": {
       "user": {
         "title": "Add head unit",
-        "description": "LIVI head unit that Home Assistant sends vehicle data to (telemetry API, default port 4000).",
+        "description": "LIVI head unit that Home Assistant sends vehicle data to. LIVI v11 and later is detected via its API on port 6443 (access later via the agent); the telemetry port 4000 only applies to LIVI up to 10.x.",
         "data": {
           "name": "Name",
           "host": "Host",

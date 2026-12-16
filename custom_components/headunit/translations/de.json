@@ -3,7 +3,7 @@
     "step": {
       "user": {
         "title": "Headunit hinzufügen",
-        "description": "LIVI-Headunit, an die Home Assistant Fahrzeugdaten schickt (Telemetrie-API, Standard-Port 4000).",
+        "description": "LIVI-Headunit, an die Home Assistant Fahrzeugdaten schickt. LIVI ab v11 wird über die API auf Port 6443 erkannt (Zugang später über den Agent); der Telemetrie-Port 4000 gilt nur für LIVI bis 10.x.",
         "data": {
           "name": "Name",
           "host": "Host",
