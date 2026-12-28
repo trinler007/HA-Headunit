@@ -151,6 +151,23 @@ def to_vss(patch: dict[str, Any]) -> tuple[dict[str, Any], dict[str, Any]]:
                     dt.datetime.fromtimestamp(ts / 1000, dt.timezone.utc)
                     .isoformat(timespec="milliseconds").replace("+00:00", "Z")
                 )
+        elif key == "service" and isinstance(value, dict):
+            # Wartung (aus HA-TravelLog): km, s; negativ = überfällig, None löscht
+            for k, path, conv in (
+                ("due", V + "Service.IsServiceDue", bool),
+                ("distanceKm", V + "Service.DistanceToService", lambda n: round(n, 1)),
+                ("timeS", V + "Service.TimeToService", lambda n: int(round(n))),
+                ("oilS", ENG + "EngineOil.LifeRemaining", lambda n: int(round(n))),
+            ):
+                if k not in value:
+                    continue
+                v = value[k]
+                if v is None:
+                    feed[path] = None
+                elif conv is bool:
+                    feed[path] = bool(v)
+                elif (n := _num(v)) is not None:
+                    feed[path] = conv(n)
         elif key == "carType" and value in FUEL_TYPES:
             feed[FUEL + "SupportedFuelTypes"] = [FUEL_TYPES[value]]
         elif key == "units" and value in ("metric", "imperial"):

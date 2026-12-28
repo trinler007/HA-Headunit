@@ -34,6 +34,11 @@ from .const import (
     CONF_PANEL_POWER_LABEL,
     CONF_PANEL_POWER_OFF,
     CONF_PANEL_SIDE,
+    CONF_SERVICE_OIL,
+    CONF_SERVICE_TASKS,
+    CONF_VSTAT_INVERT,
+    CONF_VSTAT_MAP,
+    CONF_VSTAT_SIDE,
     CONF_PANEL_TITLE,
     CONF_PANEL_VALVE,
     CONF_PANEL_VALVE_LABEL,
@@ -186,7 +191,7 @@ class HeadunitOptionsFlow(OptionsFlow):
         self._opts: dict[str, Any] = {}
 
     async def async_step_init(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
-        return self.async_show_menu(step_id="init", menu_options=["general", "vehicle", "tires", "doors", "telltales", "gps", "camview", "agent", "radio", "panel", "aa_wifi", "api"])
+        return self.async_show_menu(step_id="init", menu_options=["general", "vehicle", "tires", "doors", "telltales", "gps", "camview", "agent", "radio", "panel", "vehicle_status", "service", "aa_wifi", "api"])
 
     def _current(self) -> dict[str, Any]:
         return {**self.config_entry.options, **self._opts}
@@ -457,6 +462,68 @@ class HeadunitOptionsFlow(OptionsFlow):
             }
         )
         return self.async_show_form(step_id="panel", data_schema=self.add_suggested_values_to_schema(schema, cur))
+
+    async def async_step_vehicle_status(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
+        """Fahrzeugstatus: je Element (Geometrie vom Agent) eine Entität."""
+        bridge = getattr(self.config_entry, "runtime_data", None)
+        if bridge is None or not bridge.agent_enabled:
+            return self.async_abort(reason="agent_required")
+        vstat = bridge.vstat
+        elements = await vstat.async_fetch_layout() or vstat.elements
+        if not elements:
+            return self.async_abort(reason="no_vehicle_layout")
+        # Feldnamen = Bezeichnungen aus vehicle.toml (eindeutig gemacht)
+        fields: dict[str, dict[str, Any]] = {}
+        for el in elements:
+            name = el["label"] if el["label"] not in fields else f"{el['label']} ({el['id']})"
+            fields[name] = el
+        cur = self._current()
+        mapping = dict(cur.get(CONF_VSTAT_MAP) or {})
+        if user_input is not None:
+            new_map = {el["id"]: user_input.get(name) for name, el in fields.items() if user_input.get(name)}
+            return self._save(
+                {CONF_VSTAT_MAP: new_map, CONF_VSTAT_SIDE: user_input.get(CONF_VSTAT_SIDE),
+                 CONF_VSTAT_INVERT: user_input.get(CONF_VSTAT_INVERT) or []},
+                [CONF_VSTAT_MAP, CONF_VSTAT_SIDE, CONF_VSTAT_INVERT],
+            )
+        domains = {
+            "open": ["binary_sensor", "cover", "valve", "switch", "input_boolean", "sensor"],
+            "window": ["binary_sensor", "cover", "switch", "input_boolean", "sensor"],
+            "lock": ["lock", "binary_sensor", "input_boolean", "sensor"],
+            "shore": ["binary_sensor", "switch", "input_boolean", "sensor"],
+        }
+        schema: dict[Any, Any] = {
+            vol.Required(CONF_VSTAT_SIDE, default=cur.get(CONF_VSTAT_SIDE, "right")):
+                selector.SelectSelector(selector.SelectSelectorConfig(
+                    options=list(PANEL_SIDES), translation_key=CONF_PANEL_SIDE,
+                    mode=selector.SelectSelectorMode.LIST)),
+        }
+        suggested: dict[str, Any] = {CONF_VSTAT_INVERT: cur.get(CONF_VSTAT_INVERT) or []}
+        for name, el in fields.items():
+            schema[vol.Optional(name)] = _entity(domains.get(el["kind"], domains["open"]))
+            if mapping.get(el["id"]):
+                suggested[name] = mapping[el["id"]]
+        schema[vol.Optional(CONF_VSTAT_INVERT)] = selector.EntitySelector(
+            selector.EntitySelectorConfig(multiple=True))
+        return self.async_show_form(
+            step_id="vehicle_status",
+            data_schema=self.add_suggested_values_to_schema(vol.Schema(schema), suggested),
+        )
+
+    async def async_step_service(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
+        """Wartung an LIVI: Aufgaben aus HA-TravelLog."""
+        keys = [CONF_SERVICE_TASKS, CONF_SERVICE_OIL]
+        if user_input is not None:
+            return self._save(user_input, keys)
+        schema = vol.Schema(
+            {
+                vol.Optional(CONF_SERVICE_TASKS): selector.EntitySelector(
+                    selector.EntitySelectorConfig(integration="travellog", domain="sensor", multiple=True)),
+                vol.Optional(CONF_SERVICE_OIL): selector.EntitySelector(
+                    selector.EntitySelectorConfig(integration="travellog", domain="sensor")),
+            }
+        )
+        return self.async_show_form(step_id="service", data_schema=self.add_suggested_values_to_schema(schema, self._current()))
 
     async def async_step_agent(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
         keys = [CONF_AGENT_ENABLED, CONF_AGENT_PORT, CONF_AGENT_TOKEN, CONF_VIEW_PATH,

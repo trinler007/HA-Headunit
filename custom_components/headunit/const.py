@@ -267,3 +267,14 @@ CONF_AAW_PHONES: Final = "aaw_phones"        # Sensoren mit der WLAN-IP der Hand
 CONF_AAW_PORT: Final = "aaw_port"
 DEFAULT_AAW_PORT: Final = 5277
 AAW_RETRY_S: Final = 10                      # so oft versucht HA zu verbinden, solange der Schalter an ist
+
+# Fahrzeugstatus-Overlay (Agent): Draufsicht mit offenen Türen, Klappen, Fenstern, Schlössern,
+# Landstrom. Die Elemente (Geometrie) liefert der Agent (GET /vehicle/layout).
+CONF_VSTAT_MAP: Final = "vstat_map"          # Element-id -> entity_id
+CONF_VSTAT_INVERT: Final = "vstat_invert"    # Entitäten, deren „an“ hier „in Ordnung“ heißt
+CONF_VSTAT_SIDE: Final = "vstat_side"        # right | left
+VSTAT_COALESCE_S: Final = 0.3                # Änderungen kurz sammeln (mehrere Türen auf einmal)
+
+# Wartung an LIVI (Settings → Car → Maintenance) aus HA-TravelLog-Aufgaben
+CONF_SERVICE_TASKS: Final = "service_tasks"  # Aufgaben-Sensoren, die als Fahrzeugwartung zählen
+CONF_SERVICE_OIL: Final = "service_oil"      # Aufgabe Motoröl (Restzeit -> EngineOil.LifeRemaining)

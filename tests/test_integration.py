@@ -1026,3 +1026,163 @@ async def test_aa_wifi_without_ip(hass, aioclient_mock):
     hass.states.async_set("sensor.handy_ip", "192.168.30.150")
     await hass.async_block_till_done()
     assert _agent_calls(aioclient_mock, "/aa-bridge")
+
+
+VSTAT_LAYOUT = {"elements": [
+    {"id": "door", "label": "Eingangstür", "kind": "open"},
+    {"id": "lock_door", "label": "Schloss Eingangstür", "kind": "lock"},
+    {"id": "window_dinette", "label": "Fenster Dinette", "kind": "window"},
+    {"id": "shore_power", "label": "Landstrom verbunden", "kind": "shore"},
+]}
+
+
+async def _vsettle(hass):
+    await asyncio.sleep(0.45)   # Bündelung 0,3 s
+    await hass.async_block_till_done()
+
+
+async def _vstat_setup(hass, aioclient_mock):
+    hass.states.async_set("binary_sensor.eingang", "off")
+    hass.states.async_set("lock.eingang", "locked")
+    hass.states.async_set("binary_sensor.dinette", "off")
+    hass.states.async_set("binary_sensor.landstrom", "off")
+    aioclient_mock.get(f"{AGENT}/status", json={"toasts": {}, "view": {"visible": False}})
+    aioclient_mock.get(f"{AGENT}/vehicle/layout", json=VSTAT_LAYOUT)
+    aioclient_mock.post(f"{AGENT}/vehicle", json={"vehicle": {"visible": True}})
+    aioclient_mock.post(f"{AGENT}/vehicle/hide", json={"vehicle": {"visible": False}})
+    entry = await _setup(hass, aioclient_mock, {
+        "agent_enabled": True, "agent_port": 8090, "agent_token": "t",
+        "vstat_map": {"door": "binary_sensor.eingang", "lock_door": "lock.eingang",
+                      "window_dinette": "binary_sensor.dinette", "shore_power": "binary_sensor.landstrom"},
+    })
+    await _vsettle(hass)
+    return entry
+
+
+async def test_vehicle_status_events(hass, aioclient_mock, hass_client):
+    from datetime import timedelta
+    from homeassistant.util import dt as dt_util
+    from custom_components.headunit.const import SNAPSHOT_INTERVAL_S
+    entry = await _vstat_setup(hass, aioclient_mock)
+    v = entry.runtime_data.vstat
+    sw = "switch.headunit_vehicle_status"
+    assert hass.states.get(sw).state == "off"
+    assert not _agent_calls(aioclient_mock, "/vehicle")
+
+    # Tür auf -> Overlay
+    hass.states.async_set("binary_sensor.eingang", "on")
+    await _vsettle(hass)
+    data = _agent_calls(aioclient_mock, "/vehicle")[-1][2]
+    assert data["states"] == {"door": True, "lock_door": False, "window_dinette": False, "shore_power": False}
+    assert data["side"] == "right"
+    assert "/api/webhook/headunit_" in data["callback"]
+    assert hass.states.get(sw).state == "on"
+    assert hass.states.get(sw).attributes["warnings"] == ["Eingangstür"]
+
+    # Schließen-Taste im Overlay -> Webhook; bleibt aus, solange nichts Neues kommt
+    client = await hass_client()
+    from urllib.parse import urlparse
+    resp = await client.post(urlparse(data["callback"]).path, json={"vehicle": "closed"})
+    assert resp.status == 200
+    await hass.async_block_till_done()
+    assert not v.visible and v.acked == {"door"}
+    n = len(_agent_calls(aioclient_mock, "/vehicle"))
+    async_fire_time_changed(hass, dt_util.utcnow() + timedelta(seconds=SNAPSHOT_INTERVAL_S + 1))
+    await hass.async_block_till_done()
+    assert len(_agent_calls(aioclient_mock, "/vehicle")) == n
+
+    # Neues Ereignis (Schloss entriegelt) -> wieder da, mit allen Warnungen
+    hass.states.async_set("lock.eingang", "unlocked")
+    await _vsettle(hass)
+    data = _agent_calls(aioclient_mock, "/vehicle")[-1][2]
+    assert data["states"]["door"] and data["states"]["lock_door"]
+    assert v.visible
+
+    # Schalter aus (z. B. Taster) = schließen
+    await hass.services.async_call("switch", "turn_off", {"entity_id": sw}, blocking=True)
+    assert _agent_calls(aioclient_mock, "/vehicle/hide")
+    assert not v.visible and v.acked == {"door", "lock_door"}
+
+    # Tür zu und wieder auf = neues Ereignis
+    hass.states.async_set("binary_sensor.eingang", "off")
+    await _vsettle(hass)
+    assert v.acked == {"lock_door"} and not v.visible
+    hass.states.async_set("binary_sensor.eingang", "on")
+    await _vsettle(hass)
+    assert v.visible
+
+    # Alles erledigt -> weg
+    hide = len(_agent_calls(aioclient_mock, "/vehicle/hide"))
+    hass.states.async_set("binary_sensor.eingang", "off")
+    hass.states.async_set("lock.eingang", "locked")
+    await _vsettle(hass)
+    assert not v.visible and len(_agent_calls(aioclient_mock, "/vehicle/hide")) > hide
+    assert v.acked == set()
+
+    # Schalter an zeigt auch ohne Warnung
+    await hass.services.async_call("switch", "turn_on", {"entity_id": sw}, blocking=True)
+    assert v.visible and _agent_calls(aioclient_mock, "/vehicle")[-1][2]["states"]["door"] is False
+
+
+async def test_vehicle_status_unknown_and_inverted(hass, aioclient_mock):
+    from custom_components.headunit.vehicle_status import is_warning
+    from homeassistant.core import State
+    assert not is_warning("open", State("binary_sensor.x", "unavailable"))
+    assert is_warning("open", State("cover.x", "opening"))
+    assert not is_warning("open", State("cover.x", "closed"))
+    assert is_warning("window", State("sensor.fenster", "30"))
+    assert is_warning("lock", State("lock.x", "unlocked")) and not is_warning("lock", State("lock.x", "locked"))
+    assert is_warning("lock", State("binary_sensor.schloss", "on"))
+    assert is_warning("lock", State("binary_sensor.verriegelt", "off"), inverted=True)
+    assert not is_warning("lock", State("lock.x", "locked"), inverted=True)
+
+
+async def test_vehicle_status_options(hass, aioclient_mock):
+    entry = await _vstat_setup(hass, aioclient_mock)
+    result = await hass.config_entries.options.async_init(entry.entry_id)
+    result = await hass.config_entries.options.async_configure(result["flow_id"], {"next_step_id": "vehicle_status"})
+    assert result["type"] is FlowResultType.FORM
+    keys = [str(k) for k in result["data_schema"].schema]
+    assert "Eingangstür" in keys and "Landstrom verbunden" in keys
+    result = await hass.config_entries.options.async_configure(result["flow_id"], {
+        "vstat_side": "left", "Eingangstür": "binary_sensor.eingang", "Landstrom verbunden": "binary_sensor.landstrom",
+    })
+    assert result["type"] is FlowResultType.CREATE_ENTRY
+    assert entry.options["vstat_map"] == {"door": "binary_sensor.eingang", "shore_power": "binary_sensor.landstrom"}
+    assert entry.options["vstat_side"] == "left"
+
+
+async def test_service_to_livi(hass, aioclient_mock):
+    from datetime import date
+    from custom_components.headunit.service import add_months, service_value
+    from custom_components.headunit.vss import to_vss
+    today = date(2026, 12, 28)
+    hass.states.async_set("sensor.odo", "102607", {"unit_of_measurement": "km"})
+    hass.states.async_set("sensor.travellog_oil", "soon", {
+        "last_performed_on": "2026-01-31", "last_odometer_km": "95000",
+        "interval_km": "10000", "interval_months": "12"})
+    hass.states.async_set("sensor.travellog_brakes", "overdue", {
+        "last_performed_on": "2024-06-15", "last_odometer_km": "80000", "interval_months": "24"})
+    hass.states.async_set("sensor.travellog_never", "never", {"interval_km": "20000"})
+    tasks = ["sensor.travellog_oil", "sensor.travellog_brakes", "sensor.travellog_never"]
+    v = service_value(hass, tasks, "sensor.travellog_oil", 102607.0, today)
+    assert v["due"] is True                                  # Bremsen überfällig
+    assert v["distanceKm"] == 2393.0                         # Öl: 95000 + 10000 - 102607
+    assert v["timeS"] == -196 * 86400                        # Bremsen: 15.06.2026, 196 Tage drüber
+    assert v["oilS"] == 34 * 86400                           # Öl: 31.01.2027
+    assert add_months(date(2026, 1, 31), 1) == date(2026, 2, 28)
+    feed, _ = to_vss({"service": v})
+    assert feed["Vehicle.Service.IsServiceDue"] is True
+    assert feed["Vehicle.Service.DistanceToService"] == 2393.0
+    assert feed["Vehicle.Service.TimeToService"] == -196 * 86400
+    assert feed["Vehicle.Powertrain.CombustionEngine.EngineOil.LifeRemaining"] == 34 * 86400
+    feed, _ = to_vss({"service": {"due": None, "distanceKm": None}})
+    assert feed == {"Vehicle.Service.IsServiceDue": None, "Vehicle.Service.DistanceToService": None}
+
+    # In der Integration: im Snapshot, v10 bekommt es nicht
+    entry = await _setup(hass, aioclient_mock, {
+        "odometerKm": "sensor.odo", "service_tasks": tasks, "service_oil": "sensor.travellog_oil"})
+    snap = entry.runtime_data.snapshot()
+    assert snap["service"]["due"] is True and snap["service"]["distanceKm"] == 2393.0
+    posts = [c for c in aioclient_mock.mock_calls if str(c[1]) == URL]
+    assert posts and all("service" not in (c[2] or {}) for c in posts)

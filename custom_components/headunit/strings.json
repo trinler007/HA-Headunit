@@ -35,7 +35,9 @@
           "radio": "Radio overlay",
           "api": "LIVI API",
           "panel": "Control panel (camera page)",
-          "aa_wifi": "Android Auto over Wi-Fi"
+          "aa_wifi": "Android Auto over Wi-Fi",
+          "vehicle_status": "Vehicle status overlay",
+          "service": "Maintenance in LIVI"
         }
       },
       "vehicle": {
@@ -226,10 +228,33 @@
           "aaw_phones": "Sensors with the phones' Wi-Fi IP",
           "aaw_port": "Port of the server on the phone"
         }
+      },
+      "vehicle_status": {
+        "title": "Vehicle status overlay",
+        "description": "Top view of the vehicle over LIVI: open doors, flaps, lockers and platform red, open windows blue, unlocked locks as an open padlock, shore power as a bolt. The elements come from the geometry on the head unit (vehicle.toml). Assign an entity to each element: on/open/unlocked = warning; for locks \"unlocked\" counts. The overlay appears on every new warning and disappears when everything is resolved or it is closed (button in the overlay or switch \"Vehicle status\" off).",
+        "data": {
+          "vstat_side": "Side",
+          "vstat_invert": "Inverted (on = OK)"
+        },
+        "data_description": {
+          "vstat_invert": "For sensors whose \"on\" means closed or locked."
+        }
+      },
+      "service": {
+        "title": "Maintenance in LIVI",
+        "description": "LIVI shows under Settings → Car → Maintenance when the next service is due (API v11 and later). The source are the task sensors of HA-TravelLog. Pick vehicle tasks only, no equipment such as fire extinguishers. Sent: due yes/no, smallest remaining distance (needs the odometer under vehicle data) and smallest remaining time; the engine oil task also as oil change remaining time.",
+        "data": {
+          "service_tasks": "Maintenance tasks (vehicle)",
+          "service_oil": "Engine oil task"
+        }
       }
     },
     "error": {
       "invalid_pin": "The pin starts with sha256//"
+    },
+    "abort": {
+      "agent_required": "This needs the agent (menu Agent).",
+      "no_vehicle_layout": "The agent provides no vehicle geometry (vehicle.toml missing or agent unreachable)."
     }
   },
   "entity": {
@@ -271,6 +296,9 @@
       },
       "aa_wifi": {
         "name": "Android Auto over Wi-Fi"
+      },
+      "vehicle_status": {
+        "name": "Vehicle status"
       }
     },
     "button": {

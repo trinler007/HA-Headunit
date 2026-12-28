@@ -35,7 +35,9 @@
           "radio": "Funk-Overlay",
           "api": "LIVI-API",
           "panel": "Steuerpanel (Kameraseite)",
-          "aa_wifi": "Android Auto über WLAN"
+          "aa_wifi": "Android Auto über WLAN",
+          "vehicle_status": "Fahrzeugstatus-Overlay",
+          "service": "Wartung an LIVI"
         }
       },
       "vehicle": {
@@ -226,10 +228,33 @@
           "aaw_phones": "Sensoren mit der WLAN-IP der Handys",
           "aaw_port": "Port des Servers am Handy"
         }
+      },
+      "vehicle_status": {
+        "title": "Fahrzeugstatus-Overlay",
+        "description": "Draufsicht des Fahrzeugs über LIVI: offene Türen, Klappen, Staukästen und Plattform rot, offene Fenster blau, nicht abgesperrte Schlösser als offenes Vorhängeschloss, Landstrom als Blitz. Die Elemente kommen aus der Geometrie auf der Headunit (vehicle.toml). Ordne jedem Element eine Entität zu: an/offen/entriegelt = Warnung; bei Schlössern zählt „entriegelt“. Das Overlay erscheint bei jedem neuen Warnereignis und verschwindet, wenn alles erledigt ist oder es geschlossen wird (Taste im Overlay oder Schalter „Fahrzeugstatus“ aus).",
+        "data": {
+          "vstat_side": "Seite",
+          "vstat_invert": "Umgekehrt auswerten (an = in Ordnung)"
+        },
+        "data_description": {
+          "vstat_invert": "Für Sensoren, deren „an“ geschlossen bzw. abgesperrt bedeutet."
+        }
+      },
+      "service": {
+        "title": "Wartung an LIVI",
+        "description": "LIVI zeigt unter Einstellungen → Fahrzeug → Wartung, wann der nächste Service fällig ist (ab API v11). Quelle sind die Aufgaben-Sensoren von HA-TravelLog. Wähle nur Fahrzeugaufgaben – keine Ausrüstung wie Feuerlöscher. Gesendet werden: fällig ja/nein, kleinster Rest in km (braucht den Kilometerstand unter Fahrzeugdaten) und kleinste Restzeit; die Aufgabe Motoröl zusätzlich als Ölwechsel-Restzeit.",
+        "data": {
+          "service_tasks": "Wartungsaufgaben (Fahrzeug)",
+          "service_oil": "Aufgabe Motoröl"
+        }
       }
     },
     "error": {
       "invalid_pin": "Der Pin beginnt mit sha256//"
+    },
+    "abort": {
+      "agent_required": "Dafür muss der Agent eingerichtet sein (Menü Agent).",
+      "no_vehicle_layout": "Der Agent liefert keine Fahrzeuggeometrie (vehicle.toml fehlt oder Agent nicht erreichbar)."
     }
   },
   "entity": {
@@ -271,6 +296,9 @@
       },
       "aa_wifi": {
         "name": "Android Auto über WLAN"
+      },
+      "vehicle_status": {
+        "name": "Fahrzeugstatus"
       }
     },
     "button": {

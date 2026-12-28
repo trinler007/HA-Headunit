@@ -28,6 +28,10 @@ from homeassistant.helpers.event import (
 
 from .aa_wifi import AAWifi
 from .panel import ControlPanel
+from .service import service_value
+from .vehicle_status import VehicleStatus
+from homeassistant.util import dt as dt_util
+
 from .const import (
     API_RECHECK_S,
     API_REFRESH_S,
@@ -91,6 +95,8 @@ from .const import (
     CONF_TIRE_MAX,
     CONF_TIRE_MIN,
     CONF_TIRE_WARNING,
+    CONF_SERVICE_OIL,
+    CONF_SERVICE_TASKS,
     FIELDS,
     GPS_KEYS,
     NESTED,
@@ -200,6 +206,8 @@ class HeadunitBridge:
         self.panel = ControlPanel(hass, self)
         # Android Auto über das normale WLAN (AA-Brücke im Agent)
         self.aa_wifi = AAWifi(hass, self)
+        # Fahrzeugstatus-Overlay (Türen, Klappen, Fenster, Schlösser, Landstrom)
+        self.vstat = VehicleStatus(hass, self)
 
     # --- Konfiguration ------------------------------------------------------
     @property
@@ -413,6 +421,7 @@ class HeadunitBridge:
             watched.add(self._opts[CONF_TIRE_WARNING])
         if self.agent_enabled:
             watched |= set(self.radio_entities().values())
+        watched |= set(self._service_entities())
         if watched:
             self._unsubs.append(
                 async_track_state_change_event(self.hass, sorted(watched), self._on_change)
@@ -435,10 +444,12 @@ class HeadunitBridge:
         self.hass.async_create_task(self._recheck_then_snapshot())
         await self.panel.async_start()
         await self.aa_wifi.async_start()
+        await self.vstat.async_start()
 
     async def async_stop(self) -> None:
         await self.panel.async_stop()
         await self.aa_wifi.async_stop()
+        await self.vstat.async_stop()
         for unsub in self._unsubs:
             unsub()
         self._unsubs.clear()
@@ -523,8 +534,24 @@ class HeadunitBridge:
                 if opt == CONF_CAR_TYPE:
                     value = CAR_TYPES.get(value, value)
                 patch[field] = value
+        if self._service_entities():
+            patch["service"] = self.service()
         patch.update(self.overrides)
         return patch
+
+    # --- Wartung (HA-TravelLog -> LIVI) ------------------------------------------
+    def _service_entities(self) -> list[str]:
+        tasks = list(self._opts.get(CONF_SERVICE_TASKS) or [])
+        if oil := self._opts.get(CONF_SERVICE_OIL):
+            tasks.append(oil)
+        return tasks
+
+    def service(self) -> dict[str, Any]:
+        odo = self.effective("odometerKm")
+        return service_value(
+            self.hass, list(self._opts.get(CONF_SERVICE_TASKS) or []), self._opts.get(CONF_SERVICE_OIL),
+            odo if isinstance(odo, (int, float)) else None, dt_util.now().date(),
+        )
 
     def effective(self, key: str) -> Any:
         """Aktueller Wert eines Felds: Übersteuerung, sonst zugeordnete Entität."""
@@ -692,6 +719,10 @@ class HeadunitBridge:
                 self._pending[block] = values
         if entity_id in self.radio_entities().values() and self.radio_on:
             self._schedule_radio()
+        if self._service_entities() and (
+            entity_id in self._service_entities() or entity_id == self._field_map().get("odometerKm")
+        ):
+            self._pending["service"] = self.service()
         if self.panel.visible and entity_id == self._field_map().get("speedKph"):
             self.panel.refresh()        # Sperre während der Fahrt
         if entity_id == self._reverse_entity() and "reverse" not in self.overrides:
@@ -730,6 +761,8 @@ class HeadunitBridge:
                 # Agent/LIVI neu gestartet? Overlay regelmäßig erneut schicken
                 self.hass.async_create_task(self.async_radio_update())
             self.panel.refresh()
+            # sichtbar: erneut schicken (Agent neu gestartet?); ausstehend: erneut versuchen
+            self.hass.async_create_task(self.vstat.async_evaluate(resend=True))
 
     # --- Rückwärtsgang -> camview --------------------------------------------
     @callback
@@ -815,6 +848,8 @@ class HeadunitBridge:
                     fut.set_result(ok)
 
     async def _send_v10(self, patch: dict[str, Any]) -> bool:
+        # Wartungswerte gibt es erst ab v11
+        patch = {k: v for k, v in patch.items() if k != "service"}
         try:
             async with self._session.post(
                 self.telemetry_url,
